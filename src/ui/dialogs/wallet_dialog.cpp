@@ -1,7 +1,7 @@
 #include "wallet_dialog.h"
 #include "ui_wallet_dialog.h"
-#include "../gui_helpers.h"
-#include "../../core/app/money_manager.h"
+#include "gui_helpers.h"
+#include "manager/money_manager.h"
 
 WalletDialog::WalletDialog(MoneyManager& mm, int id, QWidget* parent)
     : QDialog(parent), ui(new Ui::WalletDialog), moneyManager(mm), walletId(id),

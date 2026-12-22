@@ -2,8 +2,9 @@
 
 #include <QWidget>
 #include <string>
-#include "../dialogs/plan_dialog.h"
+#include "model/budget_plan.h"
 
+struct TransactionTotals;
 class MoneyManager;
 class MainWindow;
 
@@ -16,8 +17,7 @@ class DashboardPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit DashboardPage(MoneyManager& mm, const std::string& dataDir,
-                           MainWindow* mainWin = nullptr, QWidget *parent = nullptr);
+    explicit DashboardPage(MoneyManager& mm, const std::string& dataDir, MainWindow& mainWin);
     ~DashboardPage();
 
     void refreshData();
@@ -36,16 +36,16 @@ private:
     Ui::DashboardPage *ui;
     MoneyManager& moneyManager;
     std::string dataDirectory;
-    MainWindow* mainWindow;
+    MainWindow& mainWindow;
     BudgetPlan currentPlan;
 
     void populateRecentTable();
     void addRecentRow(const class Transaction* tx);
     void setupCardShadows();
     void setupRecentTable();
-    void updateCards();
+    void updateCards(const TransactionTotals& totals);
     void updateCalendar();
-    void updatePlanCard();
-    void updateBudgetProgress();
+    void updatePlanCard(long long expense);
+    void updateBudgetProgress(long long expense);
     void updateGoalProgress();
 };

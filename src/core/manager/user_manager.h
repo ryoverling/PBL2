@@ -1,8 +1,10 @@
 #pragma once
 
 #include <string>
-#include "../model/user.h"
-#include "../structure/linked_list.h"
+#include "model/user.h"
+#include "linked_list.h"
+
+enum class RegisterResult { SUCCESS, INVALID_INPUT, SAVE_FAILED };
 
 // Quản lý danh sách tài khoản người dùng bằng LinkedList (UserManager)
 class UserManager {
@@ -10,7 +12,7 @@ private:
     LinkedList<User> users;
 
 public:
-    UserManager();
+    UserManager() = default;
 
     // Kiem tra ten dang nhap hop le: 1-20 ky tu, chi gom chu cai, chu so va dau gach duoi '_'
     static bool isValidUsername(const std::string& username);
@@ -24,7 +26,8 @@ public:
     bool saveUsers(const std::string& filePath) const;
 
     // Đăng ký: tên không rỗng/không trùng, mật khẩu tối thiểu 4 ký tự
-    bool registerUser(const std::string& username, const std::string& password, const std::string& name = "");
+    RegisterResult registerUser(const std::string& username, const std::string& password,
+                                const std::string& name, const std::string& filePath);
 
     // Đăng nhập: kiểm tra tài khoản và mật khẩu
     bool login(const std::string& username, const std::string& password) const;
@@ -36,10 +39,4 @@ public:
     User* findByUsername(const std::string& username);
     const User* findByUsername(const std::string& username) const;
     bool hasUser(const std::string& username) const;
-
-    size_t getCount() const;
-    void clear();
-
-    LinkedList<User>& getUsers();
-    const LinkedList<User>& getUsers() const;
 };

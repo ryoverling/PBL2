@@ -1,6 +1,6 @@
 #include "plan_dialog.h"
-#include "../gui_helpers.h"
-#include "../../core/utils/utils.h"
+#include "gui_helpers.h"
+#include "utils.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -8,50 +8,6 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QGroupBox>
-#include <fstream>
-#include <sstream>
-
-bool PlanDialog::loadPlanFromFile(const std::string& userDir, BudgetPlan& plan) {
-    plan = BudgetPlan();
-    if (userDir.empty()) return false;
-    std::ifstream file(userDir + "/plan.dat");
-    if (!file.is_open()) return false;
-
-    std::string line;
-    while (std::getline(file, line)) {
-        if (line.empty()) continue;
-        std::stringstream ss(line);
-        std::string type;
-        if (!std::getline(ss, type, '|')) continue;
-
-        if (type == "budget") {
-            std::string amountStr;
-            if (std::getline(ss, amountStr)) {
-                try { plan.monthlyBudget = std::stoll(amountStr); } catch (...) {}
-            }
-        } else if (type == "goal") {
-            std::string curStr, tarStr;
-            std::getline(ss, plan.goalName, '|');
-            std::getline(ss, curStr, '|');
-            std::getline(ss, tarStr, '|');
-            std::getline(ss, plan.targetDate);
-            try { plan.currentSaved = std::stoll(curStr); } catch (...) {}
-            try { plan.targetAmount = std::stoll(tarStr); } catch (...) {}
-        }
-    }
-    return true;
-}
-
-bool PlanDialog::savePlanToFile(const std::string& userDir, const BudgetPlan& plan) {
-    if (userDir.empty()) return false;
-    std::ofstream file(userDir + "/plan.dat", std::ios::trunc);
-    if (!file.is_open()) return false;
-
-    file << "budget|" << plan.monthlyBudget << "\n";
-    file << "goal|" << plan.goalName << "|" << plan.currentSaved << "|" << plan.targetAmount << "|" << plan.targetDate << "\n";
-    file.flush();
-    return file.good();
-}
 
 PlanDialog::PlanDialog(const BudgetPlan& initialPlan, QWidget* parent)
     : QDialog(parent), m_plan(initialPlan) {

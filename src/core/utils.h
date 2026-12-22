@@ -1,26 +1,24 @@
 #pragma once
 
 #include <string>
-#include "../structure/linked_list.h"
+#include "linked_list.h"
 
-// Forward declarations
 class Transaction;
 class Category;
 
-// ============================================================================
+// So sánh tên ví, danh mục và tài khoản, bỏ qua hoa thường trong bảng ASCII.
+bool equalsIgnoreCase(const std::string& a, const std::string& b);
+
 // Cấu trúc ngày tháng năm đơn giản
-// ============================================================================
 struct Date {
     int day;
     int month;
     int year;
 
-    // Khởi tạo mặc định
     Date();
-    // Khởi tạo có tham số
     Date(int d, int m, int y);
 
-    // Kiểm tra ngày hợp lệ (tháng 1-12, năm > 0, số ngày đúng theo tháng và năm nhuận)
+    // Kiểm tra ngày hợp lệ (tháng 1-12, năm từ 1900 đến 2100, số ngày đúng theo tháng và năm nhuận)
     bool isValid() const;
 
     // Số ngày trong một tháng (xét cả năm nhuận)
@@ -43,34 +41,29 @@ struct Date {
 
     // Các toán tử so sánh thứ tự thời gian
     bool operator<(const Date& other) const;
-    bool operator>(const Date& other) const;
-    bool operator<=(const Date& other) const;
-    bool operator>=(const Date& other) const;
     bool operator==(const Date& other) const;
     bool operator!=(const Date& other) const;
 };
 
-// ============================================================================
 // Tiện ích định dạng tiền tệ
-// ============================================================================
 // Định dạng số nguyên thành chuỗi có dấu chấm phân cách hàng nghìn (ví dụ: 1500000 -> "1.500.000")
 std::string formatMoney(long long amount);
-
-// Đọc chuỗi tiền tệ (bỏ qua dấu chấm hoặc phẩy) về số nguyên long long
-long long parseMoney(const std::string& str);
 
 // Định dạng tiền tệ viết gọn cho biểu đồ/lịch (ví dụ: 60000 -> "60k", 1000000 -> "1.0M")
 std::string formatShortMoney(long long amount);
 
-// ============================================================================
-// Cấu trúc và tiện ích thống kê
-// ============================================================================
-// Cấu trúc dữ liệu thống kê tổng thu/chi cho một tháng
+struct TransactionTotals {
+    long long income = 0;
+    long long expense = 0;
+    int count = 0;
+
+    void add(const Transaction& tx);
+};
+
 struct MonthStat {
     int month = 0;
     int year = 0;
-    long long totalIncome = 0;
-    long long totalExpense = 0;
+    TransactionTotals totals;
 };
 
 // Cấu trúc thống kê chi tiêu theo danh mục
@@ -90,28 +83,14 @@ struct ExpenseComparison {
 
 // Cấu trúc danh sách 31 phần tử tổng chi theo ngày (chỉ số 0 ứng với ngày 1)
 struct DailyExpenseList {
-    long long days[31];
-    DailyExpenseList() {
-        for (int i = 0; i < 31; ++i) days[i] = 0;
-    }
+    long long days[31]{};
     long long& operator[](int idx) { return days[idx]; }
     const long long& operator[](int idx) const { return days[idx]; }
 };
 
-struct TransactionTotals {
-    long long income = 0;
-    long long expense = 0;
-    int count = 0;
-};
-
 // Các hàm tiện ích thống kê thuần túy
 namespace StatUtils {
-    // Một điều kiện tháng/năm dùng chung cho mọi phép thống kê giao dịch.
-    bool cungThangNam(const Transaction* giaoDich, int thang, int nam);
-    TransactionTotals sumByType(const LinkedList<Transaction*>& transactions);
-    // Tính tổng thu và tổng chi trong một tháng từ TOÀN BỘ giao dịch
-    void getMonthlyTotals(int month, int year, const LinkedList<Transaction*>& transactions,
-                          long long& outIncome, long long& outExpense);
+    TransactionTotals getMonthlyTotals(int month, int year, const LinkedList<Transaction*>& transactions);
 
     // Tính tổng chi tiêu từng ngày trong tháng, trả về mảng/danh sách 31 phần tử (chỉ số 0 ứng với ngày 1)
     DailyExpenseList getExpenseByDay(const LinkedList<Transaction*>& all, int month, int year);
@@ -128,6 +107,5 @@ namespace StatUtils {
                               LinkedList<CategoryExpense>& outList);
 
     // So sánh tổng chi tiêu của tháng với tháng trước liền kề
-    ExpenseComparison compareExpenseWithPreviousMonth(int month, int year,
-                                                      const LinkedList<Transaction*>& transactions);
+    ExpenseComparison compareExpenses(long long expense, long long previousExpense);
 }

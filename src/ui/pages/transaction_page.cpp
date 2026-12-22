@@ -1,12 +1,10 @@
 #include "transaction_page.h"
 #include "ui_transaction_page.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_nav.h"
-#include "../gui_icons_kpi.h"
-#include "../main_window.h"
-#include "../dialogs/transaction_dialog.h"
-#include "../widgets/date_picker_popup.h"
-#include "../../core/app/money_manager.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
+#include "main_window.h"
+#include "dialogs/transaction_dialog.h"
+#include "manager/money_manager.h"
 #include <QHeaderView>
 #include <QStyledItemDelegate>
 #include <QPainter>
@@ -101,15 +99,12 @@ void TransactionPage::initTableAndFilters() {
     ui->btnResetFilter->setCursor(Qt::PointingHandCursor);
 }
 
-TransactionPage::TransactionPage(MoneyManager& mm, const std::string& dataDir, MainWindow* mainWin, QWidget *parent)
-    : QWidget(parent), ui(new Ui::TransactionPage), moneyManager(mm), dataDirectory(dataDir), mainWindow(mainWin) {
+TransactionPage::TransactionPage(MoneyManager& mm, MainWindow& mainWin)
+    : QWidget(&mainWin), ui(new Ui::TransactionPage), moneyManager(mm), mainWindow(mainWin) {
     ui->setupUi(this);
 
-    UiHelper::applyCardShadow(ui->frmFilter);
-    UiHelper::applyCardShadow(ui->cardFilteredIncome);
-    UiHelper::applyCardShadow(ui->cardFilteredExpense);
-    UiHelper::applyCardShadow(ui->cardFilteredCount);
-    UiHelper::applyCardShadow(ui->frmTableCard);
+    UiHelper::applyCardShadows({ui->frmFilter, ui->cardFilteredIncome, ui->cardFilteredExpense,
+                                ui->cardFilteredCount, ui->frmTableCard});
 
     initHeaderAndActions();
     initSummaryCards();
@@ -160,18 +155,139 @@ void TransactionPage::on_tblTransactions_itemSelectionChanged() {
     ui->btnDelete->setEnabled(selected);
 }
 
-void TransactionPage::refreshData() {
-    loadFilterCombos();
-    populateTable();
+// Dữ liệu bảng giao dịch và các bộ lọc
+static QTableWidgetItem* noteItem(const Transaction* tx) {
+    QString note = QString::fromStdString(tx->getNote());
+    QTableWidgetItem* item = new QTableWidgetItem(note);
+    item->setToolTip(note);
+    item->setForeground(QColor("#5B6B8C"));
+    return item;
+}
+
+void TransactionPage::loadWalletFilter() {
+    QSignalBlocker blocker(ui->cboWallet);
+    int id = ui->cboWallet->currentData().toInt();
+    ui->cboWallet->clear();
+    ui->cboWallet->addItem(GuiIcons::createWalletIcon(), "Ví: Tất cả", 0);
+    const LinkedList<Wallet>& wallets = moneyManager.getWalletManager().getWallets();
+    for (const Node<Wallet>* cur = wallets.getHead(); cur; cur = cur->next) {
+        QString walletName = QString::fromStdString(cur->data.getName());
+        QString display = UiHelper::getWalletIcon(cur->data.getType()) + "  " + walletName;
+        ui->cboWallet->addItem(display, cur->data.getId());
+    }
+    int index = ui->cboWallet->findData(id);
+    ui->cboWallet->setCurrentIndex(index < 0 ? 0 : index);
+}
+
+void TransactionPage::loadCategoryFilter() {
+    QSignalBlocker blocker(ui->cboCategory);
+    int id = ui->cboCategory->currentData().toInt();
+    ui->cboCategory->clear();
+    ui->cboCategory->addItem(GuiIcons::createTagIcon(), "Danh mục: Tất cả", 0);
+    const LinkedList<Category>& categories = moneyManager.getCategoryManager().getCategories();
+    for (const Node<Category>* cur = categories.getHead(); cur; cur = cur->next) {
+        QString categoryName = QString::fromStdString(cur->data.getName());
+        QString display = UiHelper::getCategoryIcon(categoryName) + "  " + categoryName;
+        ui->cboCategory->addItem(display, cur->data.getId());
+    }
+    int index = ui->cboCategory->findData(id);
+    ui->cboCategory->setCurrentIndex(index < 0 ? 0 : index);
+}
+
+void TransactionPage::addTxRow(const Transaction* tx) {
+    int row = ui->tblTransactions->rowCount();
+    ui->tblTransactions->insertRow(row);
+    bool income = tx->getType() == TransactionType::INCOME;
+    const Wallet* wallet = moneyManager.getWalletManager().findById(tx->getWalletId());
+    const Category* category = moneyManager.getCategoryManager().findById(tx->getCategoryId());
+
+    // Cột 0: Loại (TypeBadgeDelegate vẽ pill)
+    QTableWidgetItem* type = new QTableWidgetItem(income ? "↑ Thu nhập" : "↓ Chi tiêu");
+    type->setData(Qt::UserRole, tx->getId());
+
+    // Cột 1: Số tiền
+    QString prefix = income ? "↑ + " : "↓ - ";
+    QTableWidgetItem* amount = new QTableWidgetItem(prefix + UiHelper::formatMoneyVND(tx->getAmount()));
+    amount->setForeground(income ? UiHelper::colorIncome() : UiHelper::colorExpense());
+    QFont amountFont = amount->font();
+    amountFont.setBold(true);
+    amount->setFont(amountFont);
+    amount->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+    // Cột 2: Ngày
+    QTableWidgetItem* dateItem = new QTableWidgetItem(UiHelper::formatDate(tx->getDate()));
+    dateItem->setForeground(QColor("#0B2A6B"));
+
+    // Cột 3: Ví (Badge vuông nhỏ bo góc pastel + tên)
+    QString walletName = wallet ? QString::fromStdString(wallet->getName()) : "Ví khác";
+    QTableWidgetItem* walletItem = new QTableWidgetItem(walletName);
+    walletItem->setIcon(QIcon(GuiIcons::createWalletBadgeIcon(walletName, wallet ? wallet->getType() : WalletType::OTHER, 24)));
+    walletItem->setForeground(QColor("#0B2A6B"));
+
+    // Cột 4: Danh mục (Badge tròn màu pastel + tên)
+    QString categoryName = category ? QString::fromStdString(category->getName()) : "Khác";
+    QTableWidgetItem* catItem = new QTableWidgetItem(categoryName);
+    catItem->setIcon(GuiIcons::createCategoryCircleIcon(categoryName, 24));
+    catItem->setForeground(QColor("#0B2A6B"));
+
+    ui->tblTransactions->setItem(row, 0, type);
+    ui->tblTransactions->setItem(row, 1, amount);
+    ui->tblTransactions->setItem(row, 2, dateItem);
+    ui->tblTransactions->setItem(row, 3, walletItem);
+    ui->tblTransactions->setItem(row, 4, catItem);
+    ui->tblTransactions->setItem(row, 5, noteItem(tx));
+}
+
+bool TransactionPage::loadFilteredTransactions(LinkedList<Transaction*>& list) {
+    QDate from = ui->dteFrom->date(), to = ui->dteTo->date();
+    bool useDate = from.isValid() && to.isValid();
+    Date first = useDate ? Date(from.day(), from.month(), from.year()) : Date(0, 0, 0);
+    Date last = useDate ? Date(to.day(), to.month(), to.year()) : Date(0, 0, 0);
+    return moneyManager.getFilteredTransactions(list, first, last,
+        ui->cboWallet->currentData().toInt(), ui->cboCategory->currentData().toInt(), ui->cboType->currentIndex());
+}
+
+void TransactionPage::updateSummary(const TransactionTotals& totals) {
+    ui->lblFilteredIncome->setText(UiHelper::formatMoneyVND(totals.income));
+    ui->lblFilteredExpense->setText(UiHelper::formatMoneyVND(totals.expense));
+    ui->lblFilteredCount->setText(QString::number(totals.count));
+}
+
+void TransactionPage::showEmptyTable(bool dateInvalid) {
+    ui->tblTransactions->setRowCount(1);
+    ui->tblTransactions->setSpan(0, 0, 1, 6);
+    QString msg = dateInvalid
+        ? "Khoảng ngày không hợp lệ: 'Từ ngày' phải trước hoặc bằng 'Đến ngày'"
+        : "Không có giao dịch phù hợp với bộ lọc";
+    QTableWidgetItem* item = new QTableWidgetItem(msg);
+    item->setTextAlignment(Qt::AlignCenter);
+    if (dateInvalid) item->setForeground(QColor("#E0173D"));
+    else item->setForeground(QColor("#5B6B8C"));
+    ui->tblTransactions->setItem(0, 0, item);
+}
+
+void TransactionPage::populateTable() {
+    ui->tblTransactions->setRowCount(0);
+    ui->tblTransactions->clearSpans();
+    LinkedList<Transaction*> list;
+    TransactionTotals totals;
+    bool validRange = loadFilteredTransactions(list);
+    const QString keyword = ui->edtKeyword->text().trimmed();
+    for (const Node<Transaction*>* cur = list.getHead(); cur; cur = cur->next) {
+        if (!cur->data) continue;
+        if (!QString::fromStdString(cur->data->getNote()).contains(keyword, Qt::CaseInsensitive)) continue;
+        totals.add(*cur->data);
+        addTxRow(cur->data);
+    }
+    if (totals.count == 0) showEmptyTable(!validRange);
+    updateSummary(totals);
     on_tblTransactions_itemSelectionChanged();
 }
 
-void TransactionPage::saveAndRefresh() {
-    bool saved = moneyManager.saveAll(dataDirectory);
-    if (!saved) UiHelper::showError(this, "Không lưu được dữ liệu.");
-    if (mainWindow) mainWindow->refreshAllPages();
-    else refreshData();
-    if (saved) UiHelper::showInfo(this, "Đã lưu giao dịch.");
+void TransactionPage::refreshData() {
+    loadWalletFilter();
+    loadCategoryFilter();
+    populateTable();
 }
 
 void TransactionPage::clearQuickFilterChip() {
@@ -191,7 +307,7 @@ void TransactionPage::applyQuickDateRange(const QDate& from, const QDate& to) {
         ui->dteFrom->clearDate();
         ui->dteTo->clearDate();
     }
-    refreshData();
+    populateTable();
 }
 
 void TransactionPage::filterByDate(const QDate& date) {
@@ -236,48 +352,40 @@ void TransactionPage::on_btnResetFilter_clicked() {
     ui->cboCategory->setCurrentIndex(0);
     resetDates();
     ui->btnQuickAll->setChecked(true);
-    refreshData();
+    populateTable();
 }
 
 void TransactionPage::on_dteFrom_dateChanged(const QDate& from) {
     if (from.isValid() && ui->dteTo->date().isValid() && from > ui->dteTo->date()) {
+        QSignalBlocker blocker(ui->dteTo);
         ui->dteTo->setDate(from);
     }
     clearQuickFilterChip();
-    refreshData();
+    populateTable();
 }
 
 void TransactionPage::on_dteTo_dateChanged(const QDate& to) {
     if (to.isValid() && ui->dteFrom->date().isValid() && to < ui->dteFrom->date()) {
+        QSignalBlocker blocker(ui->dteFrom);
         ui->dteFrom->setDate(to);
     }
     clearQuickFilterChip();
-    refreshData();
+    populateTable();
 }
 
-void TransactionPage::on_cboType_currentIndexChanged(int) { refreshData(); }
-void TransactionPage::on_cboWallet_currentIndexChanged(int) { refreshData(); }
-void TransactionPage::on_cboCategory_currentIndexChanged(int) { refreshData(); }
-void TransactionPage::on_edtKeyword_textChanged(const QString&) { refreshData(); }
+void TransactionPage::on_cboType_currentIndexChanged(int) { populateTable(); }
+void TransactionPage::on_cboWallet_currentIndexChanged(int) { populateTable(); }
+void TransactionPage::on_cboCategory_currentIndexChanged(int) { populateTable(); }
+void TransactionPage::on_edtKeyword_textChanged(const QString&) { populateTable(); }
 
 void TransactionPage::on_btnAdd_clicked() {
     TransactionDialog dialog(moneyManager, -1, this);
     if (dialog.exec() != QDialog::Accepted) return;
-    int id = moneyManager.getTransactionManager().getNextId();
-    Transaction* transaction = dialog.createTransaction(id, 0);
-    CategoryType type = dialog.getType() == TransactionType::INCOME ? CategoryType::INCOME : CategoryType::EXPENSE;
-    if (moneyManager.addTransaction(transaction, dialog.getCategoryName(), type)) {
-        saveAndRefresh();
+    if (dialog.applyChanges()) {
+        mainWindow.saveAndRefresh("Đã lưu giao dịch.");
     } else {
-        delete transaction;
         UiHelper::showError(this, "Không thể thêm giao dịch (số dư ví không đủ hoặc dữ liệu không hợp lệ).");
     }
-}
-
-bool TransactionPage::updateTransaction(int id, const TransactionDialog& dialog) {
-    CategoryType type = dialog.getType() == TransactionType::INCOME ? CategoryType::INCOME : CategoryType::EXPENSE;
-    return moneyManager.updateTransaction(id, dialog.getAmount(), dialog.getDate(), dialog.getNote(),
-                                           dialog.getWalletId(), dialog.getCategoryName(), type);
 }
 
 void TransactionPage::on_btnEdit_clicked() {
@@ -285,8 +393,8 @@ void TransactionPage::on_btnEdit_clicked() {
     if (id < 0) return;
     TransactionDialog dialog(moneyManager, id, this);
     if (dialog.exec() != QDialog::Accepted) return;
-    if (updateTransaction(id, dialog)) {
-        saveAndRefresh();
+    if (dialog.applyChanges()) {
+        mainWindow.saveAndRefresh("Đã lưu giao dịch.");
     } else {
         UiHelper::showError(this, "Không thể cập nhật giao dịch (vi phạm bất biến số dư hoặc lỗi dữ liệu).");
     }
@@ -310,7 +418,7 @@ void TransactionPage::on_btnDelete_clicked() {
         .arg(type).arg(UiHelper::formatDate(tx->getDate())).arg(UiHelper::formatMoneyVND(tx->getAmount())).arg(note);
     if (!UiHelper::askConfirmation(this, "Xác nhận xóa", message)) return;
     if (moneyManager.deleteTransaction(id)) {
-        saveAndRefresh();
+        mainWindow.saveAndRefresh("Đã lưu giao dịch.");
     } else {
         UiHelper::showError(this, "Không thể xóa giao dịch.");
     }

@@ -1,20 +1,17 @@
 #pragma once
 
 #include <string>
-#include "../model/user.h"
-#include "../model/wallet.h"
-#include "../model/category.h"
-#include "../model/transaction.h"
-#include "../manager/user_manager.h"
-#include "../manager/wallet_manager.h"
-#include "../manager/category_manager.h"
-#include "../manager/transaction_manager.h"
-#include "../utils/utils.h"
+#include "model/user.h"
+#include "model/wallet.h"
+#include "model/category.h"
+#include "model/transaction.h"
+#include "user_manager.h"
+#include "wallet_manager.h"
+#include "category_manager.h"
+#include "transaction_manager.h"
+#include "utils.h"
 
-// Lớp điều phối MoneyManager (Coordinator)
-// Là đầu mối trung tâm xử lý các nghiệp vụ liên-manager:
-// Phối hợp giữa Wallet, Category và Transaction;
-// Tự tra cứu thực thể, kiểm tra ràng buộc sử dụng và cập nhật số dư.
+// Phối hợp giữa tài khoản, ví, danh mục và giao dịch.
 class MoneyManager {
 private:
     UserManager userManager;
@@ -22,28 +19,27 @@ private:
     WalletManager walletManager;
     CategoryManager categoryManager;
     TransactionManager transactionManager;
+    void clearAll();
+
 public:
-    MoneyManager();
+    MoneyManager() = default;
     ~MoneyManager() = default;
 
     // Tắt copy constructor và copy assignment
     MoneyManager(const MoneyManager&) = delete;
     MoneyManager& operator=(const MoneyManager&) = delete;
 
-    // Xóa sạch toàn bộ dữ liệu trong tất cả manager
-    void clearAll();
-
     // Quản lý và xác thực người dùng qua UserManager
     bool loadUsers(const std::string& baseDataDir);
     bool saveUsers(const std::string& baseDataDir) const;
 
     bool login(const std::string& username, const std::string& password);
-    bool registerUser(const std::string& username, const std::string& password, const std::string& name = "");
+    RegisterResult registerUser(const std::string& username, const std::string& password,
+                                const std::string& name, const std::string& baseDataDir);
     bool changePassword(const std::string& username, const std::string& oldPassword, const std::string& newPassword);
     void logout();
 
     const std::string& getCurrentUsername() const;
-    void setCurrentUsername(const std::string& username);
 
     // Lấy đường dẫn thư mục dữ liệu của người dùng: <baseDataDir>/<username>
     static std::string getUserDataDir(const std::string& baseDataDir, const std::string& username);
@@ -53,7 +49,7 @@ public:
     bool saveAll(const std::string& userDir) const;
 
     // Nghiệp vụ Ví tiền
-    bool addWallet(const std::string& name, WalletType type, long long initialBalance, int* outId = nullptr);
+    bool addWallet(const std::string& name, WalletType type, long long initialBalance);
     bool updateWallet(int id, const std::string& name, WalletType type);
     bool deleteWallet(int id);
 
@@ -67,33 +63,26 @@ public:
     bool deleteTransaction(int id);
 
     // Kiểm tra tính hợp lệ số dư trước khi thêm / sửa / xóa (cho UI hiển thị cảnh báo chi tiết):
-    BalanceValidationResult validateAddTransaction(const Transaction* tx) const;
+    BalanceValidationResult validateAddTransaction(const Transaction& tx) const;
     BalanceValidationResult validateUpdateTransaction(int id, long long newAmount, const Date& newDate,
-                                                      int newWalletId, const std::string& newCategoryName,
-                                                      CategoryType newCatType) const;
+                                                       int newWalletId) const;
     BalanceValidationResult validateDeleteTransaction(int id) const;
-    long long getWalletAvailableBalance(int walletId) const;
 
     // Thống kê thu / chi
-    void getMonthlyTotals(int month, int year, long long& outIncome, long long& outExpense) const;
+    TransactionTotals getMonthlyTotals(int month, int year) const;
     void get6MonthsStats(int endMonth, int endYear, MonthStat outStats[6]) const;
     void getExpenseByCategory(int month, int year, LinkedList<CategoryExpense>& outList) const;
-    ExpenseComparison compareExpenseWithPreviousMonth(int month, int year) const;
     DailyExpenseList getExpenseByDay(int month, int year) const;
 
     // Dữ liệu cho giao diện: lọc và sắp ngày giảm dần trong core.
     bool getFilteredTransactions(LinkedList<Transaction*>& result,
                                  const Date& from = Date(0, 0, 0), const Date& to = Date(0, 0, 0),
                                  int walletId = 0, int categoryId = 0, int type = 0) const;
-    long long getMonthlyDifference(int month, int year) const;
 
-    // Getters chỉ dùng để tầng UI đọc danh sách và hiển thị giao diện
-    WalletManager& getWalletManager();
+    // Truy cập các danh sách để hiển thị trên giao diện.
     const WalletManager& getWalletManager() const;
 
-    CategoryManager& getCategoryManager();
     const CategoryManager& getCategoryManager() const;
 
-    TransactionManager& getTransactionManager();
     const TransactionManager& getTransactionManager() const;
 };

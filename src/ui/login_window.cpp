@@ -1,9 +1,8 @@
 #include "login_window.h"
 #include "ui_login_window.h"
 #include "gui_helpers.h"
-#include "gui_icons_nav.h"
-#include "gui_icons_wallet.h"
-#include "../core/app/money_manager.h"
+#include "icons/gui_icons.h"
+#include "manager/money_manager.h"
 #include "dialogs/register_dialog.h"
 
 LoginWindow::LoginWindow(MoneyManager& mm, const std::string& dataDir, QWidget *parent)

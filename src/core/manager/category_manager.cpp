@@ -1,32 +1,17 @@
 #include "category_manager.h"
-#include <cctype>
-#include <vector>
-
-// So sánh 2 chuỗi không phân biệt hoa thường
-static bool equalsIgnoreCase(const std::string& a, const std::string& b) {
-    if (a.size() != b.size()) return false;
-    for (size_t i = 0; i < a.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(a[i])) !=
-            std::tolower(static_cast<unsigned char>(b[i]))) {
-            return false;
-        }
-    }
-    return true;
-}
+#include "utils.h"
 
 // Chuẩn hóa khoảng trắng: cắt đầu đuôi và gộp các khoảng trắng liên tiếp
 std::string CategoryManager::normalizeName(const std::string& str) {
     std::string res;
-    size_t i = 0;
-    while (i < str.size() && static_cast<unsigned char>(str[i]) <= ' ') ++i;
     bool space = false;
-    for (; i < str.size(); ++i) {
-        if (static_cast<unsigned char>(str[i]) <= ' ') {
+    for (char ch : str) {
+        if (static_cast<unsigned char>(ch) <= ' ') {
             space = true;
         } else {
             if (space && !res.empty()) res += ' ';
             space = false;
-            res += str[i];
+            res += ch;
         }
     }
     return res;
@@ -42,72 +27,30 @@ int CategoryManager::getNextId() const {
     return maxId + 1;
 }
 
-bool CategoryManager::hasCategoryName(const std::string& name, CategoryType type, int excludeId) const {
-    std::string norm = normalizeName(name);
-    for (Node<Category>* cur = categories.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data.getId() != excludeId &&
-            cur->data.getType() == type &&
-            equalsIgnoreCase(normalizeName(cur->data.getName()), norm)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-int CategoryManager::findCategoryId(const std::string& name, CategoryType type) const {
-    std::string norm = normalizeName(name);
-    if (norm.empty()) return 0;
-    for (Node<Category>* cur = categories.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data.getType() == type &&
-            equalsIgnoreCase(normalizeName(cur->data.getName()), norm)) {
-            return cur->data.getId();
-        }
-    }
-    return 0;
+const Category* CategoryManager::findByName(const std::string& normalizedName, CategoryType type) const {
+    return categories.findIf([&](const Category& category) {
+        return category.getType() == type &&
+               equalsIgnoreCase(normalizeName(category.getName()), normalizedName);
+    });
 }
 
 int CategoryManager::findOrCreateCategory(const std::string& name, CategoryType type) {
-    std::string norm = normalizeName(name);
-    if (norm.empty()) return 0;
-    int existingId = findCategoryId(norm, type);
-    if (existingId > 0) return existingId;
+    const std::string normalized = normalizeName(name);
+    if (normalized.empty()) return 0;
+    const Category* category = findByName(normalized, type);
+    if (category) return category->getId();
 
-    int newId = 0;
-    if (addCategory(norm, type, &newId)) return newId;
-    return 0;
-}
-
-bool CategoryManager::addCategory(const std::string& name, CategoryType type, int* outId) {
-    std::string norm = normalizeName(name);
-    if (norm.empty()) return false;
-    if (hasCategoryName(norm, type)) return false;
-
-    int newId = getNextId();
-    categories.pushBack(Category(newId, norm, type));
-    if (outId) *outId = newId;
-    return true;
+    const int id = getNextId();
+    categories.pushBack(Category(id, normalized, type));
+    return id;
 }
 
 Category* CategoryManager::findById(int id) {
-    for (Node<Category>* cur = categories.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data.getId() == id) {
-            return &cur->data;
-        }
-    }
-    return nullptr;
+    return categories.findIf([id](const Category& item) { return item.getId() == id; });
 }
 
 const Category* CategoryManager::findById(int id) const {
-    for (Node<Category>* cur = categories.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data.getId() == id) {
-            return &cur->data;
-        }
-    }
-    return nullptr;
-}
-
-size_t CategoryManager::getCount() const {
-    return categories.getSize();
+    return categories.findIf([id](const Category& item) { return item.getId() == id; });
 }
 
 void CategoryManager::clear() {

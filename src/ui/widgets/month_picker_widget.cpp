@@ -1,7 +1,7 @@
 #include "month_picker_widget.h"
 #include "date_picker_popup.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_nav.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
 #include <QAction>
 #include <QEvent>
 #include <QMouseEvent>

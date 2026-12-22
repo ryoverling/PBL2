@@ -1,6 +1,6 @@
 #include "utils.h"
-#include "../model/transaction.h"
-#include "../model/category.h"
+#include "model/transaction.h"
+#include "model/category.h"
 #include <ctime>
 #include <sstream>
 #include <iomanip>
@@ -9,9 +9,18 @@
 #include <cstdio>
 #include <cmath>
 
-// ============================================================================
-// Implementation: Date
-// ============================================================================
+bool equalsIgnoreCase(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(a[i])) !=
+            std::tolower(static_cast<unsigned char>(b[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Ngày tháng
 static bool isLeapYear(int y) {
     return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
 }
@@ -56,8 +65,8 @@ std::string Date::toFileString() const {
 }
 
 Date Date::fromString(const std::string& str) {
-    if (str.length() < 8) return Date();
-    int d = 1, m = 1, y = 2026;
+    if (str.length() < 8) return Date(0, 0, 0);
+    int d, m, y;
     char sep1, sep2;
     std::istringstream iss(str);
     if (str[4] == '-' || str[4] == '/') {
@@ -65,6 +74,7 @@ Date Date::fromString(const std::string& str) {
     } else {
         iss >> d >> sep1 >> m >> sep2 >> y;
     }
+    if (!iss || sep1 != sep2 || (sep1 != '-' && sep1 != '/')) return Date(0, 0, 0);
     return Date(d, m, y);
 }
 
@@ -81,21 +91,16 @@ bool Date::operator<(const Date& other) const {
     return day < other.day;
 }
 
-bool Date::operator>(const Date& other) const { return other < *this; }
-bool Date::operator<=(const Date& other) const { return !(*this > other); }
-bool Date::operator>=(const Date& other) const { return !(*this < other); }
 bool Date::operator==(const Date& other) const {
     return day == other.day && month == other.month && year == other.year;
 }
 bool Date::operator!=(const Date& other) const { return !(*this == other); }
 
-// ============================================================================
 // Implementation: Tiện ích định dạng tiền tệ
-// ============================================================================
 std::string formatMoney(long long amount) {
     if (amount == 0) return "0";
     bool isNegative = (amount < 0);
-    unsigned long long val = isNegative ? (0ULL - static_cast<unsigned long long>(amount)) 
+    unsigned long long val = isNegative ? (0ULL - static_cast<unsigned long long>(amount))
                                         : static_cast<unsigned long long>(amount);
     std::string result = "";
     int count = 0;
@@ -108,21 +113,6 @@ std::string formatMoney(long long amount) {
     if (isNegative) result += '-';
     std::reverse(result.begin(), result.end());
     return result;
-}
-
-long long parseMoney(const std::string& str) {
-    long long sign = 1, val = 0;
-    size_t i = 0;
-    while (i < str.size() && std::isspace(static_cast<unsigned char>(str[i]))) i++;
-    if (i < str.size() && str[i] == '-') { sign = -1; i++; }
-    else if (i < str.size() && str[i] == '+') { i++; }
-    for (; i < str.size(); ++i) {
-        char c = str[i];
-        if (c >= '0' && c <= '9') val = val * 10 + (c - '0');
-        else if (c == '.' || c == ',' || c == ' ') continue;
-        else break;
-    }
-    return sign * val;
 }
 
 std::string formatShortMoney(long long amount) {
@@ -141,37 +131,24 @@ std::string formatShortMoney(long long amount) {
     return (neg ? "-" : "") + std::string(buf);
 }
 
-// ============================================================================
-// Implementation: Tiện ích thống kê (StatUtils)
-// ============================================================================
-namespace StatUtils {
-
-TransactionTotals sumByType(const LinkedList<Transaction*>& transactions) {
-    TransactionTotals totals;
-    for (const Node<Transaction*>* cur = transactions.getHead(); cur; cur = cur->next) {
-        const Transaction* tx = cur->data;
-        if (!tx) continue;
-        ++totals.count;
-        if (tx->getType() == TransactionType::INCOME) totals.income += tx->getAmount();
-        else totals.expense += tx->getAmount();
-    }
-    return totals;
+void TransactionTotals::add(const Transaction& tx) {
+    ++count;
+    if (tx.getType() == TransactionType::INCOME) income += tx.getAmount();
+    else expense += tx.getAmount();
 }
 
-bool cungThangNam(const Transaction* giaoDich, int thang, int nam) {
+namespace StatUtils {
+
+static bool cungThangNam(const Transaction* giaoDich, int thang, int nam) {
     return giaoDich && giaoDich->getDate().month == thang && giaoDich->getDate().year == nam;
 }
 
-void getMonthlyTotals(int month, int year, const LinkedList<Transaction*>& transactions,
-                      long long& outIncome, long long& outExpense) {
-    outIncome = 0;
-    outExpense = 0;
-    for (const Node<Transaction*>* cur = transactions.getHead(); cur; cur = cur->next) {
-        const Transaction* tx = cur->data;
-        if (!cungThangNam(tx, month, year)) continue;
-        if (tx->getType() == TransactionType::INCOME) outIncome += tx->getAmount();
-        else outExpense += tx->getAmount();
+TransactionTotals getMonthlyTotals(int month, int year, const LinkedList<Transaction*>& transactions) {
+    TransactionTotals totals;
+    for (auto* cur = transactions.getHead(); cur; cur = cur->next) {
+        if (cungThangNam(cur->data, month, year)) totals.add(*cur->data);
     }
+    return totals;
 }
 
 DailyExpenseList getExpenseByDay(const LinkedList<Transaction*>& all, int month, int year) {
@@ -196,19 +173,21 @@ void get6MonthsStats(int endMonth, int endYear, const LinkedList<Transaction*>& 
             month += 12;
             year -= 1;
         }
-        outStats[i].month = month;
-        outStats[i].year = year;
-        getMonthlyTotals(month, year, transactions, outStats[i].totalIncome, outStats[i].totalExpense);
+        outStats[i] = {month, year, {}};
+    }
+
+    // Ô cuối là tháng đang xem, ô ngay trước là tháng liền trước.
+    for (auto* cur = transactions.getHead(); cur; cur = cur->next) {
+        if (!cur->data) continue;
+        Date date = cur->data->getDate();
+        int monthsAgo = (endYear - date.year) * 12 + endMonth - date.month;
+        if (monthsAgo >= 0 && monthsAgo < 6) {
+            outStats[5 - monthsAgo].totals.add(*cur->data);
+        }
     }
 }
 
-ExpenseComparison compareExpenseWithPreviousMonth(int month, int year,
-                                                  const LinkedList<Transaction*>& transactions) {
-    int previousMonth = month == 1 ? 12 : month - 1;
-    int previousYear = month == 1 ? year - 1 : year;
-    long long income = 0, expense = 0, previousExpense = 0;
-    getMonthlyTotals(month, year, transactions, income, expense);
-    getMonthlyTotals(previousMonth, previousYear, transactions, income, previousExpense);
+ExpenseComparison compareExpenses(long long expense, long long previousExpense) {
     ExpenseComparison result;
     result.diffAmount = expense - previousExpense;
     if (previousExpense == 0) return result;
@@ -263,11 +242,11 @@ void getExpenseByCategory(int month, int year,
                           const LinkedList<Category>& categories,
                           LinkedList<CategoryExpense>& outList) {
     outList.clear();
-    long long income = 0, expense = 0;
-    getMonthlyTotals(month, year, transactions, income, expense);
+    long long expense = 0;
     for (const Node<Transaction*>* cur = transactions.getHead(); cur; cur = cur->next) {
         const Transaction* tx = cur->data;
         if (!cungThangNam(tx, month, year) || tx->getType() != TransactionType::EXPENSE) continue;
+        expense += tx->getAmount();
         congChiDanhMuc(outList, tenDanhMuc(tx->getCategoryId(), categories), tx->getAmount());
     }
     outList.selectionSort(chiGiamDan);

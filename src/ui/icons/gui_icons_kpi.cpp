@@ -1,4 +1,4 @@
-#include "gui_icons_kpi.h"
+#include "gui_icons.h"
 #include <QPainter>
 #include <QPainterPath>
 
@@ -350,4 +350,3 @@ QIcon createNoteHeaderIcon() {
 }
 
 } // namespace GuiIcons
-

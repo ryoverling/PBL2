@@ -1,14 +1,11 @@
 #include "date_picker_popup.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_nav.h"
-#include <QDateEdit>
-#include <QLineEdit>
-#include <QAction>
+#include "gui_helpers.h"
+#include <QGridLayout>
+#include <QLabel>
+#include <QVBoxLayout>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPixmap>
-#include <QEvent>
-#include <algorithm>
 
 // Biểu tượng chevron vector cho 2 nút điều hướng
 QIcon DatePickerPopup::makeChevronIcon(bool left) {
@@ -27,86 +24,12 @@ QIcon DatePickerPopup::makeChevronIcon(bool left) {
     return QIcon(pix);
 }
 
-// Biểu tượng lịch chuyên dụng nằm bên phải trong ô
-QIcon DatePickerPopup::makeCalendarIcon() {
-    return GuiIcons::createCalendarIcon(QColor("#1A6BEB"));
-}
-
-namespace {
-
-class DateEditFilter : public QObject {
-public:
-    explicit DateEditFilter(QDateEdit* edit) : QObject(edit), targetEdit(edit) {}
-
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() == QEvent::MouseButtonPress) {
-            auto* mouseEvent = static_cast<QMouseEvent*>(event);
-            if (mouseEvent->button() == Qt::LeftButton) {
-                QDate curDate = targetEdit->date();
-                DatePickerPopup popup(curDate, targetEdit);
-                QPoint pos = targetEdit->mapToGlobal(QPoint(0, targetEdit->height() + 2));
-                popup.move(pos);
-                if (popup.exec() == QDialog::Accepted) {
-                    targetEdit->setDate(popup.getSelectedDate());
-                }
-                return true;
-            }
-        }
-        return QObject::eventFilter(watched, event);
-    }
-
-private:
-    QDateEdit* targetEdit;
-};
-} // namespace
-
-void DatePickerPopup::attachToDateEdit(QDateEdit* dateEdit) {
-    if (!dateEdit) return;
-
-    dateEdit->setCalendarPopup(false);
-    dateEdit->setDisplayFormat("dd/MM/yyyy");
-    dateEdit->setButtonSymbols(QAbstractSpinBox::NoButtons);
-
-    QLineEdit* le = dateEdit->findChild<QLineEdit*>();
-    if (le) {
-        le->setReadOnly(false);
-        le->setCursor(Qt::PointingHandCursor);
-
-        QAction* calAction = le->addAction(makeCalendarIcon(), QLineEdit::TrailingPosition);
-        calAction->setToolTip("Mở bộ chọn lịch Ngày - Tháng - Năm");
-        QObject::connect(calAction, &QAction::triggered, [dateEdit]() {
-            QDate curDate = dateEdit->date();
-            DatePickerPopup popup(curDate, dateEdit);
-            QPoint pos = dateEdit->mapToGlobal(QPoint(0, dateEdit->height() + 2));
-            popup.move(pos);
-            if (popup.exec() == QDialog::Accepted) {
-                dateEdit->setDate(popup.getSelectedDate());
-            }
-        });
-
-        auto* filter = new DateEditFilter(dateEdit);
-        le->installEventFilter(filter);
-    }
-}
-
-bool DatePickerPopup::selectDate(QWidget* parent, QDate& inOutDate, const QString& title) {
-    DatePickerPopup popup(inOutDate.isValid() ? inOutDate : QDate::currentDate(), parent);
-    popup.setWindowTitle(title);
-    if (popup.exec() == QDialog::Accepted) {
-        inOutDate = popup.getSelectedDate();
-        return true;
-    }
-    return false;
-}
-
 bool DatePickerPopup::selectMonthYear(QWidget* parent, int& inOutMonth, int& inOutYear, const QString& title) {
     if (inOutYear < 1900 || inOutYear > 2200) inOutYear = QDate::currentDate().year();
     if (inOutMonth < 1 || inOutMonth > 12) inOutMonth = QDate::currentDate().month();
 
     DatePickerPopup popup(QDate(inOutYear, inOutMonth, 1), parent);
     popup.setWindowTitle(title.isEmpty() ? "Chọn ngày" : title);
-    // Luôn hiển thị bảng lịch có chọn ngày theo yêu cầu người dùng
     if (popup.exec() == QDialog::Accepted) {
         inOutMonth = popup.selectedDate.month();
         inOutYear = popup.selectedDate.year();
@@ -121,8 +44,7 @@ DatePickerPopup::DatePickerPopup(const QDate& initialDate, QWidget* parent)
       displayMonth(selectedDate.month()),
       displayYear(selectedDate.year()),
       decadeStartYear((selectedDate.year() / 12) * 12),
-      currentMode(ViewMode::Days),
-      monthOnlyMode(false) {
+      currentMode(ViewMode::Days) {
 
     setWindowTitle("Chọn ngày");
     setMinimumWidth(360);
@@ -131,19 +53,6 @@ DatePickerPopup::DatePickerPopup(const QDate& initialDate, QWidget* parent)
 
     setupUi();
     setViewMode(ViewMode::Days);
-}
-
-void DatePickerPopup::setMonthOnlyMode(bool enabled) {
-    monthOnlyMode = enabled;
-    if (monthOnlyMode) {
-        setWindowTitle("Chọn tháng và năm");
-        btnToday->setText("Tháng này");
-        setViewMode(ViewMode::Months);
-    } else {
-        setWindowTitle("Chọn ngày");
-        btnToday->setText("Hôm nay");
-        setViewMode(ViewMode::Days);
-    }
 }
 
 void DatePickerPopup::setSelectedDate(const QDate& date) {
@@ -161,7 +70,7 @@ void DatePickerPopup::setupHeaderRow(QVBoxLayout* mainLayout) {
     auto* headerLayout = new QHBoxLayout();
     headerLayout->setSpacing(8);
 
-    btnPrev = new QPushButton(this);
+    auto* btnPrev = new QPushButton(this);
     btnPrev->setObjectName("btnPrevMonth");
     btnPrev->setIcon(makeChevronIcon(true));
     btnPrev->setIconSize(QSize(18, 18));
@@ -174,7 +83,7 @@ void DatePickerPopup::setupHeaderRow(QVBoxLayout* mainLayout) {
     btnTitle->setCursor(Qt::PointingHandCursor);
     btnTitle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
-    btnNext = new QPushButton(this);
+    auto* btnNext = new QPushButton(this);
     btnNext->setObjectName("btnNextMonth");
     btnNext->setIcon(makeChevronIcon(false));
     btnNext->setIconSize(QSize(18, 18));
@@ -186,8 +95,8 @@ void DatePickerPopup::setupHeaderRow(QVBoxLayout* mainLayout) {
     headerLayout->addWidget(btnNext);
     mainLayout->addLayout(headerLayout);
 
-    connect(btnPrev, &QPushButton::clicked, this, &DatePickerPopup::onPrevClicked);
-    connect(btnNext, &QPushButton::clicked, this, &DatePickerPopup::onNextClicked);
+    connect(btnPrev, &QPushButton::clicked, this, [this]() { navigate(-1); });
+    connect(btnNext, &QPushButton::clicked, this, [this]() { navigate(1); });
     connect(btnTitle, &QPushButton::clicked, this, &DatePickerPopup::onTitleClicked);
 }
 
@@ -195,18 +104,18 @@ void DatePickerPopup::setupFooterRow(QVBoxLayout* mainLayout) {
     auto* footerLayout = new QHBoxLayout();
     footerLayout->setSpacing(12);
 
-    btnToday = new QPushButton("Hôm nay", this);
+    auto* btnToday = new QPushButton("Hôm nay", this);
     btnToday->setObjectName("btnToday");
     btnToday->setFixedHeight(40);
     btnToday->setCursor(Qt::PointingHandCursor);
 
-    btnCancel = new QPushButton("Đóng", this);
+    auto* btnCancel = new QPushButton("Đóng", this);
     btnCancel->setObjectName("btnPopupCancel");
     btnCancel->setFixedHeight(40);
     btnCancel->setMinimumWidth(82);
     btnCancel->setCursor(Qt::PointingHandCursor);
 
-    btnSelect = new QPushButton("Chọn", this);
+    auto* btnSelect = new QPushButton("Chọn", this);
     btnSelect->setObjectName("btnPopupSelect");
     btnSelect->setFixedHeight(40);
     btnSelect->setMinimumWidth(88);
@@ -220,7 +129,7 @@ void DatePickerPopup::setupFooterRow(QVBoxLayout* mainLayout) {
 
     connect(btnToday, &QPushButton::clicked, this, &DatePickerPopup::onTodayClicked);
     connect(btnCancel, &QPushButton::clicked, this, &QDialog::reject);
-    connect(btnSelect, &QPushButton::clicked, this, &DatePickerPopup::onSelectClicked);
+    connect(btnSelect, &QPushButton::clicked, this, &QDialog::accept);
 }
 
 void DatePickerPopup::setupUi() {
@@ -233,12 +142,9 @@ void DatePickerPopup::setupUi() {
     // Stacked widget cho 3 chế độ xem (Ngày, Tháng, Năm)
     stackViews = new QStackedWidget(this);
     setupDaysView();
-    setupMonthsView();
-    setupYearsView();
-
     stackViews->addWidget(pageDays);
-    stackViews->addWidget(pageMonths);
-    stackViews->addWidget(pageYears);
+    setupMonthYearView(ViewMode::Months);
+    setupMonthYearView(ViewMode::Years);
     mainLayout->addWidget(stackViews, 1);
 
     setupFooterRow(mainLayout);
@@ -271,11 +177,7 @@ void DatePickerPopup::onMonthButtonClicked(int monthNum) {
     int daysInM = QDate(displayYear, displayMonth, 1).daysInMonth();
     int day = qBound(1, selectedDate.day(), daysInM);
     selectedDate = QDate(displayYear, displayMonth, day);
-    if (monthOnlyMode) {
-        updateMonthsGrid();
-    } else {
-        setViewMode(ViewMode::Days);
-    }
+    setViewMode(ViewMode::Days);
 }
 
 void DatePickerPopup::onYearButtonClicked(int year) {
@@ -292,7 +194,7 @@ void DatePickerPopup::setupDaysView() {
     setupWeekdayHeader(layout);
 
     // Lưới 6 hàng x 7 cột các ngày (spacing 4px)
-    daysGrid = new QGridLayout();
+    auto* daysGrid = new QGridLayout();
     daysGrid->setSpacing(4);
     for (int r = 0; r < 6; ++r) {
         daysGrid->setRowStretch(r, 1);
@@ -311,54 +213,33 @@ void DatePickerPopup::setupDaysView() {
     layout->addLayout(daysGrid);
 }
 
-void DatePickerPopup::setupMonthsView() {
-    pageMonths = new QWidget(this);
-    monthsGrid = new QGridLayout(pageMonths);
-    monthsGrid->setContentsMargins(0, 8, 0, 8);
-    monthsGrid->setSpacing(10);
-
-    for (int c = 0; c < 3; ++c) monthsGrid->setColumnStretch(c, 1);
-    for (int r = 0; r < 4; ++r) monthsGrid->setRowStretch(r, 1);
-
-    static const char* mNames[12] = {
-        "Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4",
-        "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8",
-        "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"
-    };
+// Cả hai trang đều có 12 nút, bố trí thành 4 hàng và 3 cột.
+void DatePickerPopup::setupMonthYearView(ViewMode mode) {
+    auto* page = new QWidget(this);
+    auto* grid = new QGridLayout(page);
+    grid->setContentsMargins(0, 8, 0, 8);
+    grid->setSpacing(10);
+    for (int c = 0; c < 3; ++c) grid->setColumnStretch(c, 1);
+    for (int r = 0; r < 4; ++r) grid->setRowStretch(r, 1);
 
     for (int i = 0; i < 12; ++i) {
-        auto* btn = new QPushButton(QString::fromUtf8(mNames[i]), pageMonths);
+        auto* btn = new QPushButton(page);
         btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         btn->setMinimumHeight(44);
         btn->setCursor(Qt::PointingHandCursor);
         btn->setFont(QFont("Segoe UI", 10, QFont::DemiBold));
-        int monthNum = i + 1;
-        connect(btn, &QPushButton::clicked, this, [this, monthNum]() { onMonthButtonClicked(monthNum); });
-        monthsGrid->addWidget(btn, i / 3, i % 3);
-        monthButtons[i] = btn;
+        if (mode == ViewMode::Months) {
+            monthButtons[i] = btn;
+            btn->setText(QString("Tháng %1").arg(i + 1));
+            connect(btn, &QPushButton::clicked, this, [this, i]() { onMonthButtonClicked(i + 1); });
+        } else {
+            yearButtons[i] = btn;
+            // Nhóm năm có thể đổi sau khi tạo nút. Tính năm tại thời điểm bấm.
+            connect(btn, &QPushButton::clicked, this, [this, i]() { onYearButtonClicked(decadeStartYear + i); });
+        }
+        grid->addWidget(btn, i / 3, i % 3);
     }
-}
-
-void DatePickerPopup::setupYearsView() {
-    pageYears = new QWidget(this);
-    yearsGrid = new QGridLayout(pageYears);
-    yearsGrid->setContentsMargins(0, 8, 0, 8);
-    yearsGrid->setSpacing(10);
-
-    for (int c = 0; c < 3; ++c) yearsGrid->setColumnStretch(c, 1);
-    for (int r = 0; r < 4; ++r) yearsGrid->setRowStretch(r, 1);
-
-    for (int i = 0; i < 12; ++i) {
-        auto* btn = new QPushButton(pageYears);
-        btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        btn->setMinimumHeight(44);
-        btn->setCursor(Qt::PointingHandCursor);
-        btn->setFont(QFont("Segoe UI", 10, QFont::DemiBold));
-        int targetYear = decadeStartYear + i;
-        connect(btn, &QPushButton::clicked, this, [this, targetYear]() { onYearButtonClicked(targetYear); });
-        yearsGrid->addWidget(btn, i / 3, i % 3);
-        yearButtons[i] = btn;
-    }
+    stackViews->addWidget(page);
 }
 
 void DatePickerPopup::setViewMode(ViewMode mode) {
@@ -422,69 +303,50 @@ void DatePickerPopup::updateDaysGrid() {
     }
 }
 
+static QString periodButtonStyle(bool selected, bool current, const QString& padding) {
+    if (selected) {
+        return QString("QPushButton { background-color: #1A6BEB; color: #FFFFFF; font-weight: bold; "
+                       "border-radius: 10px; border: none; font-size: 13px; padding: %1; }").arg(padding);
+    }
+    if (current) {
+        return QString("QPushButton { background-color: #F0F6FF; color: #1A6BEB; font-weight: bold; "
+                       "border: 1.5px solid #1A6BEB; border-radius: 10px; font-size: 13px; padding: %1; } "
+                       "QPushButton:hover { background-color: #EBF3FE; }").arg(padding);
+    }
+    return QString("QPushButton { background-color: #FFFFFF; color: #102748; font-weight: 600; "
+                   "border: 1px solid #D7E4F4; border-radius: 10px; font-size: 13px; padding: %1; } "
+                   "QPushButton:hover { background-color: #E8F1FF; color: #1A6BEB; border-color: #1A6BEB; }").arg(padding);
+}
+
 void DatePickerPopup::updateMonthsGrid() {
-    int curMonth = QDate::currentDate().month();
-    int curYear = QDate::currentDate().year();
+    const QDate today = QDate::currentDate();
     for (int i = 0; i < 12; ++i) {
-        QPushButton* btn = monthButtons[i];
-        bool isSelected = (displayYear == selectedDate.year() && (i + 1) == selectedDate.month());
-        bool isCurrent = (displayYear == curYear && (i + 1) == curMonth);
-        if (isSelected) {
-            btn->setStyleSheet("QPushButton { background-color: #1A6BEB; color: #FFFFFF; font-weight: bold; border-radius: 10px; border: none; font-size: 13px; padding: 0 4px; }");
-        } else if (isCurrent) {
-            btn->setStyleSheet("QPushButton { background-color: #F0F6FF; color: #1A6BEB; font-weight: bold; border: 1.5px solid #1A6BEB; border-radius: 10px; font-size: 13px; padding: 0 4px; } QPushButton:hover { background-color: #EBF3FE; }");
-        } else {
-            btn->setStyleSheet("QPushButton { background-color: #FFFFFF; color: #102748; font-weight: 600; border: 1px solid #D7E4F4; border-radius: 10px; font-size: 13px; padding: 0 4px; } QPushButton:hover { background-color: #E8F1FF; color: #1A6BEB; border-color: #1A6BEB; }");
-        }
+        const bool selected = displayYear == selectedDate.year() && i + 1 == selectedDate.month();
+        const bool current = displayYear == today.year() && i + 1 == today.month();
+        monthButtons[i]->setStyleSheet(periodButtonStyle(selected, current, "0 4px"));
     }
 }
 
 void DatePickerPopup::updateYearsGrid() {
-    int curYear = QDate::currentDate().year();
+    const int currentYear = QDate::currentDate().year();
     for (int i = 0; i < 12; ++i) {
-        int yr = decadeStartYear + i;
-        QPushButton* btn = yearButtons[i];
-        btn->setText(QString::number(yr));
-        bool isSelected = (yr == selectedDate.year());
-        bool isCurrent = (yr == curYear);
-        if (isSelected) {
-            btn->setStyleSheet("QPushButton { background-color: #1A6BEB; color: #FFFFFF; font-weight: bold; border-radius: 10px; border: none; font-size: 13px; padding: 0; }");
-        } else if (isCurrent) {
-            btn->setStyleSheet("QPushButton { background-color: #F0F6FF; color: #1A6BEB; font-weight: bold; border: 1.5px solid #1A6BEB; border-radius: 10px; font-size: 13px; padding: 0; } QPushButton:hover { background-color: #EBF3FE; }");
-        } else {
-            btn->setStyleSheet("QPushButton { background-color: #FFFFFF; color: #102748; font-weight: 600; border: 1px solid #D7E4F4; border-radius: 10px; font-size: 13px; padding: 0; } QPushButton:hover { background-color: #E8F1FF; color: #1A6BEB; border-color: #1A6BEB; }");
-        }
+        const int year = decadeStartYear + i;
+        yearButtons[i]->setText(QString::number(year));
+        yearButtons[i]->setStyleSheet(periodButtonStyle(year == selectedDate.year(), year == currentYear, "0"));
     }
 }
 
-void DatePickerPopup::onPrevClicked() {
+void DatePickerPopup::navigate(int step) {
     if (currentMode == ViewMode::Days) {
-        displayMonth--;
-        if (displayMonth < 1) { displayMonth = 12; displayYear--; }
-        updateDaysGrid();
+        displayMonth += step;
+        if (displayMonth < 1) { displayMonth = 12; --displayYear; }
+        if (displayMonth > 12) { displayMonth = 1; ++displayYear; }
     } else if (currentMode == ViewMode::Months) {
-        displayYear--;
-        updateMonthsGrid();
-    } else if (currentMode == ViewMode::Years) {
-        decadeStartYear -= 12;
-        updateYearsGrid();
+        displayYear += step;
+    } else {
+        decadeStartYear += 12 * step;
     }
-    updateHeader();
-}
-
-void DatePickerPopup::onNextClicked() {
-    if (currentMode == ViewMode::Days) {
-        displayMonth++;
-        if (displayMonth > 12) { displayMonth = 1; displayYear++; }
-        updateDaysGrid();
-    } else if (currentMode == ViewMode::Months) {
-        displayYear++;
-        updateMonthsGrid();
-    } else if (currentMode == ViewMode::Years) {
-        decadeStartYear += 12;
-        updateYearsGrid();
-    }
-    updateHeader();
+    setViewMode(currentMode);
 }
 
 void DatePickerPopup::onTitleClicked() {
@@ -493,11 +355,7 @@ void DatePickerPopup::onTitleClicked() {
     } else if (currentMode == ViewMode::Months) {
         setViewMode(ViewMode::Years);
     } else {
-        if (monthOnlyMode) {
-            setViewMode(ViewMode::Months);
-        } else {
-            setViewMode(ViewMode::Days);
-        }
+        setViewMode(ViewMode::Days);
     }
 }
 
@@ -508,16 +366,7 @@ void DatePickerPopup::onTodayClicked() {
     displayYear = today.year();
     decadeStartYear = (today.year() / 12) * 12;
 
-    if (monthOnlyMode) {
-        updateMonthsGrid();
-        updateHeader();
-    } else {
-        setViewMode(ViewMode::Days);
-    }
-}
-
-void DatePickerPopup::onSelectClicked() {
-    accept();
+    setViewMode(ViewMode::Days);
 }
 
 void DatePickerPopup::handleDaysKeyNavigation(int key, Qt::KeyboardModifiers modifiers) {
@@ -544,9 +393,7 @@ void DatePickerPopup::handleDaysKeyNavigation(int key, Qt::KeyboardModifiers mod
         default:
             return;
     }
-    if (newDate.isValid()) {
-        setSelectedDate(newDate);
-    }
+    setSelectedDate(newDate);
 }
 
 void DatePickerPopup::keyPressEvent(QKeyEvent* event) {

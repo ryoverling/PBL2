@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QWidget>
-#include "../../core/utils/utils.h"
+#include "utils.h"
 
 class QPainter;
 

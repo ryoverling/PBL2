@@ -2,7 +2,7 @@
 
 #include <QMainWindow>
 #include <string>
-#include "../core/utils/utils.h"
+#include "utils.h"
 
 class MoneyManager;
 class DashboardPage;
@@ -26,9 +26,9 @@ public:
     bool isLoggedOut() const;
     void performLogout();
     void refreshAllPages();
+    void saveAndRefresh(const QString& message);
     void showTransactions();
     void showTransactionsWithDate(const Date& date);
-    void navigateToPage(int index);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -53,6 +53,6 @@ private:
     StatisticsPage* pageStatistics;
     SettingsPage* pageSettings;
 
-    void updateNavButtons(int activeIndex);
     void setupPages();
+    void selectPage(int index);
 };

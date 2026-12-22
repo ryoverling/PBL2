@@ -1,14 +1,12 @@
 #include "transaction_dialog.h"
 #include "ui_transaction_dialog.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_kpi.h"
-#include "../gui_icons_nav.h"
-#include "../widgets/date_picker_popup.h"
-#include "../../core/app/money_manager.h"
-#include "../../core/model/transaction.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
+#include "manager/money_manager.h"
 #include <QCompleter>
 #include <QButtonGroup>
-#include <QMessageBox>
+#include <QLayout>
+#include <cstdlib>
 #include <QStyle>
 
 TransactionDialog::TransactionDialog(MoneyManager& mm, int txId, QWidget *parent)
@@ -20,9 +18,10 @@ TransactionDialog::TransactionDialog(MoneyManager& mm, int txId, QWidget *parent
     ui->lblAmountWarning->hide();
     ui->lblCategoryHint->hide();
 
-    typeGroup = new QButtonGroup(this);
+    auto* typeGroup = new QButtonGroup(this);
     typeGroup->addButton(ui->btnTypeExpense, 0);
     typeGroup->addButton(ui->btnTypeIncome, 1);
+    connect(typeGroup, &QButtonGroup::buttonClicked, this, &TransactionDialog::onTypeChanged);
     ui->btnTypeExpense->setText("Khoản chi");
     ui->btnTypeExpense->setIcon(GuiIcons::createArrowDownIcon(QColor("#E0173D")));
     ui->btnTypeIncome->setText("Khoản thu");
@@ -31,14 +30,23 @@ TransactionDialog::TransactionDialog(MoneyManager& mm, int txId, QWidget *parent
 
     ui->edtAmount->addAction(QIcon(GuiIcons::createCoinHeaderIcon()), QLineEdit::TrailingPosition);
     loadWallets();
-    loadCategories();
     ui->lblDialogTitle->setText(txId > 0 ? "Sửa giao dịch" : "Thêm giao dịch mới");
     ui->btnCancel->setIcon(GuiIcons::createTrashIcon(QColor("#5B6B8C")));
     ui->btnSave->setIcon(GuiIcons::createPlusIcon(Qt::white));
 
-    if (txId > 0) {
-        setupEditData(moneyManager.getTransactionManager().findById(txId));
+    // Dùng lại danh sách của ô chọn khi gợi ý tên danh mục.
+    ui->cboCategory->setInsertPolicy(QComboBox::NoInsert);
+    QCompleter* comp = ui->cboCategory->completer();
+    comp->setCaseSensitivity(Qt::CaseInsensitive);
+    comp->setFilterMode(Qt::MatchContains);
+    comp->setCompletionMode(QCompleter::PopupCompletion);
+    comp->setWrapAround(false);
+
+    const Transaction* tx = txId > 0 ? moneyManager.getTransactionManager().findById(txId) : nullptr;
+    if (tx) {
+        setupEditData(tx);
     } else {
+        loadCategories();
         ui->dteDate->setDate(QDate::currentDate());
     }
 
@@ -62,32 +70,16 @@ void TransactionDialog::updateSegmentedStyle() {
     ui->btnTypeIncome->style()->polish(ui->btnTypeIncome);
 }
 
-void TransactionDialog::setInitialType(TransactionType type) {
-    if (type == TransactionType::INCOME) {
-        ui->btnTypeIncome->setChecked(true);
-    } else {
-        ui->btnTypeExpense->setChecked(true);
-    }
-    updateSegmentedStyle();
-    loadCategories();
-    validateLiveInput();
-}
-
-void TransactionDialog::on_btnTypeExpense_clicked() {
-    updateSegmentedStyle();
-    loadCategories();
-    validateLiveInput();
-}
-
-void TransactionDialog::on_btnTypeIncome_clicked() {
+void TransactionDialog::onTypeChanged() {
     updateSegmentedStyle();
     loadCategories();
     validateLiveInput();
 }
 
 void TransactionDialog::setupEditData(const Transaction* tx) {
-    if (!tx) return;
-    setInitialType(tx->getType());
+    if (tx->getType() == TransactionType::INCOME) ui->btnTypeIncome->setChecked(true);
+    else ui->btnTypeExpense->setChecked(true);
+    updateSegmentedStyle();
     loadCategories();
     ui->edtAmount->setText(QString::number(tx->getAmount()));
     ui->dteDate->setDate(QDate(tx->getDate().year, tx->getDate().month, tx->getDate().day));
@@ -98,11 +90,7 @@ void TransactionDialog::setupEditData(const Transaction* tx) {
         ui->cboCategory->setEditText(QString::fromStdString(category->getName()));
     }
 
-    // Ở chế độ Sửa, khóa lựa chọn Khoản chi/Khoản thu để không đổi loại giao dịch:
-    // 1. Về OOP: Transaction là lớp trừu tượng có 2 lớp con là Income và Expense.
-    //    Đổi loại giao dịch đòi hỏi phải hủy đối tượng cũ và cấp phát đối tượng mới, phá vỡ tính nguyên vẹn.
-    // 2. Về nghiệp vụ: Đổi chiều thu/chi làm biến động kép dòng tiền lịch sử, dễ vi phạm bất biến số dư ví >= 0.
-    // 3. Quy trình an toàn và rõ ràng nhất cho người dùng: Muốn đổi loại, hãy xóa giao dịch cũ và tạo mới.
+    // Sửa giao dịch giữ nguyên loại thu hoặc chi.
     ui->btnTypeExpense->setEnabled(false);
     ui->btnTypeIncome->setEnabled(false);
     const QString lockTooltip = "Muốn đổi loại, hãy xóa và thêm giao dịch mới";
@@ -120,32 +108,20 @@ void TransactionDialog::loadWallets() {
 
 void TransactionDialog::loadCategories() {
     ui->cboCategory->clear();
-    ui->cboCategory->setInsertPolicy(QComboBox::NoInsert);
-    CategoryType type = getType() == TransactionType::INCOME ? CategoryType::INCOME : CategoryType::EXPENSE;
+    const CategoryType type = getCategoryType();
     const auto& categories = moneyManager.getCategoryManager().getCategories();
-    QStringList names;
     for (const Node<Category>* cur = categories.getHead(); cur; cur = cur->next) {
         if (cur->data.getType() == type) {
-            QString nameStr = QString::fromStdString(cur->data.getName());
-            ui->cboCategory->addItem(nameStr, cur->data.getId());
-            names << nameStr;
+            ui->cboCategory->addItem(QString::fromStdString(cur->data.getName()), cur->data.getId());
         }
     }
     ui->cboCategory->setEditText("");
     ui->lblCategoryHint->clear();
     ui->lblCategoryHint->hide();
-
-    // Cấu hình Completer Popup chuẩn để TUYỆT ĐỐI KHÔNG làm lỗi bộ gõ tiếng Việt (Telex/VNI)
-    QCompleter* comp = new QCompleter(names, ui->cboCategory);
-    comp->setCaseSensitivity(Qt::CaseInsensitive);
-    comp->setFilterMode(Qt::MatchContains);
-    comp->setCompletionMode(QCompleter::PopupCompletion);
-    comp->setWrapAround(false);
-    ui->cboCategory->setCompleter(comp);
 }
 
 const Category* TransactionDialog::findCategory(const QString& name) const {
-    CategoryType type = getType() == TransactionType::INCOME ? CategoryType::INCOME : CategoryType::EXPENSE;
+    const CategoryType type = getCategoryType();
     const auto& categories = moneyManager.getCategoryManager().getCategories();
     for (const Node<Category>* cur = categories.getHead(); cur; cur = cur->next) {
         QString candidate = UiHelper::cleanName(QString::fromStdString(cur->data.getName()));
@@ -163,65 +139,50 @@ void TransactionDialog::on_cboCategory_editTextChanged(const QString& text) {
     ui->lblCategoryHint->setVisible(!existing);
 }
 
-void TransactionDialog::validateLiveNegativeWallet(long long curBal, const QString& walletName, bool isExpense, long long amt) {
-    ui->lblWalletBalance->setText(QString("⚠ Số dư khả dụng: %1 (Ví đang âm)").arg(UiHelper::formatMoneyVND(curBal)));
-    ui->lblWalletBalance->setStyleSheet("color: #EF4765; font-size: 12px; font-weight: 600; padding: 2px 0;");
-
-    if (isExpense) {
-        ui->lblAmountWarning->setText(QString("⚠ Ví %1 đang âm %2, cần đối soát dữ liệu trước khi chi thêm").arg(walletName, UiHelper::formatMoneyVND(std::abs(curBal))));
-        ui->lblAmountWarning->setStyleSheet("color: #EF4765; font-size: 12px; font-weight: 600; line-height: 130%;");
-        ui->lblAmountWarning->show();
-        ui->btnSave->setEnabled(false);
-    } else {
-        ui->lblAmountWarning->setText("ℹ Khoản thu sẽ giúp bù đắp số dư âm của ví này.");
-        ui->lblAmountWarning->setStyleSheet("color: #059669; font-size: 12px; font-weight: 500;");
-        ui->lblAmountWarning->show();
-        ui->btnSave->setEnabled(amt > 0);
+void TransactionDialog::validateLiveInput() {
+    const Wallet* wallet = moneyManager.getWalletManager().findById(getWalletId());
+    long long balance = wallet ? wallet->getBalance() : 0;
+    // Sửa khoản chi trên cùng ví thì phải hoàn lại khoản cũ trước khi so sánh.
+    if (wallet && editingTxId > 0 && getType() == TransactionType::EXPENSE) {
+        const Transaction* oldTx = moneyManager.getTransactionManager().findById(editingTxId);
+        if (oldTx && oldTx->getWalletId() == wallet->getId()) balance += oldTx->getAmount();
     }
-}
+    const long long amount = getAmount();
+    const bool isExpense = getType() == TransactionType::EXPENSE;
+    const bool blocked = isExpense && (balance < 0 || amount > balance);
+    const QString money = UiHelper::formatMoneyVND(balance);
+    QString warning;
 
-void TransactionDialog::validateLiveNormalWallet(long long curBal, bool isExpense, long long amt) {
-    if (isExpense) {
-        ui->lblWalletBalance->setText(QString("Số dư khả dụng: %1").arg(UiHelper::formatMoneyVND(curBal)));
-        ui->lblWalletBalance->setStyleSheet("color: #536986; font-size: 12px; padding: 2px 0;");
-
-        if (amt > curBal) {
-            long long lack = amt - curBal;
-            ui->lblAmountWarning->setText(QString("⚠ Vượt quá số dư khả dụng (còn thiếu %1)").arg(UiHelper::formatMoneyVND(lack)));
-            ui->lblAmountWarning->setStyleSheet("color: #EF4765; font-size: 12px; font-weight: 600; line-height: 130%;");
-            ui->lblAmountWarning->show();
-            ui->btnSave->setEnabled(false);
+    if (balance < 0) {
+        ui->lblWalletBalance->setText(QString("⚠ Số dư khả dụng: %1 (Ví đang âm)").arg(money));
+        ui->lblWalletBalance->setStyleSheet("color: #EF4765; font-size: 12px; font-weight: 600; padding: 2px 0;");
+        if (isExpense) {
+            warning = QString("⚠ Ví %1 đang âm %2, cần đối soát dữ liệu trước khi chi thêm")
+                          .arg(QString::fromStdString(wallet->getName()), UiHelper::formatMoneyVND(std::abs(balance)));
         } else {
-            ui->lblAmountWarning->clear();
-            ui->lblAmountWarning->hide();
-            ui->btnSave->setEnabled(amt > 0);
+            warning = "ℹ Khoản thu sẽ giúp bù đắp số dư âm của ví này.";
         }
     } else {
-        ui->lblWalletBalance->setText(QString("Số dư hiện tại: %1").arg(UiHelper::formatMoneyVND(curBal)));
+        const QString label = isExpense ? "Số dư khả dụng: %1" : "Số dư hiện tại: %1";
+        ui->lblWalletBalance->setText(label.arg(money));
         ui->lblWalletBalance->setStyleSheet("color: #536986; font-size: 12px; padding: 2px 0;");
-        ui->lblAmountWarning->clear();
-        ui->lblAmountWarning->hide();
-        ui->btnSave->setEnabled(amt > 0);
+        if (blocked) {
+            warning = QString("⚠ Vượt quá số dư khả dụng (còn thiếu %1)")
+                          .arg(UiHelper::formatMoneyVND(amount - balance));
+        }
     }
+
+    ui->lblAmountWarning->setText(warning);
+    if (!warning.isEmpty()) {
+        ui->lblAmountWarning->setStyleSheet(blocked
+            ? "color: #EF4765; font-size: 12px; font-weight: 600; line-height: 130%;"
+            : "color: #059669; font-size: 12px; font-weight: 500;");
+    }
+    ui->lblAmountWarning->setVisible(!warning.isEmpty());
+    ui->btnSave->setEnabled(wallet && amount > 0 && !blocked && ui->dteDate->isValidDate());
 }
 
-void TransactionDialog::validateLiveInput() {
-    int walletId = getWalletId();
-    const Wallet* w = moneyManager.getWalletManager().findById(walletId);
-    long long curBal = w ? w->getBalance() : 0;
-    QString walletName = w ? QString::fromStdString(w->getName()) : "Ví";
-    bool isExpense = (getType() == TransactionType::EXPENSE);
-    long long amt = getAmount();
-
-    if (curBal < 0) {
-        validateLiveNegativeWallet(curBal, walletName, isExpense, amt);
-    } else {
-        validateLiveNormalWallet(curBal, isExpense, amt);
-    }
-}
-
-bool TransactionDialog::validateInputFields() {
-    QString name = UiHelper::cleanName(ui->cboCategory->currentText());
+bool TransactionDialog::validateInputFields(const QString& name) {
     if (getAmount() <= 0 || ui->cboWallet->currentIndex() < 0) {
         UiHelper::showError(this, "Vui lòng nhập số tiền hợp lệ và chọn ví thanh toán.");
         return false;
@@ -238,22 +199,20 @@ bool TransactionDialog::validateInputFields() {
 }
 
 void TransactionDialog::on_btnSave_clicked() {
-    if (!validateInputFields()) return;
-
-    QString name = UiHelper::cleanName(ui->cboCategory->currentText());
+    const QString name = UiHelper::cleanName(ui->cboCategory->currentText());
+    if (!validateInputFields(name)) return;
     const Category* category = findCategory(name);
     resolvedCategoryName = category ? category->getName() : name.toStdString();
 
-    CategoryType catType = (getType() == TransactionType::INCOME) ? CategoryType::INCOME : CategoryType::EXPENSE;
     BalanceValidationResult valRes;
 
     if (editingTxId > 0) {
-        valRes = moneyManager.validateUpdateTransaction(editingTxId, getAmount(), getDate(), getWalletId(),
-                                                        resolvedCategoryName, catType);
-    } else {
-        Transaction* testTx = createTransaction(1, 1);
-        valRes = moneyManager.validateAddTransaction(testTx);
-        delete testTx;
+        valRes = moneyManager.validateUpdateTransaction(editingTxId, getAmount(), getDate(), getWalletId());
+    } else if (getType() == TransactionType::EXPENSE) {
+        // Kiểm tra số dư theo ngày trước khi đóng hộp thoại.
+        int id = moneyManager.getTransactionManager().getNextId();
+        Expense expense(id, getAmount(), getDate(), "", getWalletId(), 0);
+        valRes = moneyManager.validateAddTransaction(expense);
     }
 
     if (!valRes.isValid) {
@@ -262,6 +221,25 @@ void TransactionDialog::on_btnSave_clicked() {
     }
 
     accept();
+}
+
+bool TransactionDialog::applyChanges() const {
+    if (result() != QDialog::Accepted) return false;
+    if (editingTxId > 0) {
+        return moneyManager.updateTransaction(editingTxId, getAmount(), getDate(), getNote(),
+                                               getWalletId(), resolvedCategoryName, getCategoryType());
+    }
+
+    const int id = moneyManager.getTransactionManager().getNextId();
+    Transaction* tx = createTransaction(id);
+    if (moneyManager.addTransaction(tx, resolvedCategoryName, getCategoryType())) return true;
+    // Chỉ khi thêm thành công thì TransactionManager mới sở hữu giao dịch.
+    delete tx;
+    return false;
+}
+
+CategoryType TransactionDialog::getCategoryType() const {
+    return getType() == TransactionType::INCOME ? CategoryType::INCOME : CategoryType::EXPENSE;
 }
 
 long long TransactionDialog::getAmount() const {
@@ -295,9 +273,9 @@ void TransactionDialog::on_btnCancel_clicked() {
     reject();
 }
 
-Transaction* TransactionDialog::createTransaction(int id, int categoryId) const {
+Transaction* TransactionDialog::createTransaction(int id) const {
     if (getType() == TransactionType::INCOME) {
-        return new Income(id, getAmount(), getDate(), getNote(), getWalletId(), categoryId);
+        return new Income(id, getAmount(), getDate(), getNote(), getWalletId(), 0);
     }
-    return new Expense(id, getAmount(), getDate(), getNote(), getWalletId(), categoryId);
+    return new Expense(id, getAmount(), getDate(), getNote(), getWalletId(), 0);
 }

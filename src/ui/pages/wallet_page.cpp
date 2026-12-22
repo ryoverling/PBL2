@@ -1,17 +1,16 @@
 #include "wallet_page.h"
 #include "ui_wallet_page.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_nav.h"
-#include "../gui_icons_wallet.h"
-#include "../main_window.h"
-#include "../widgets/wallet_card.h"
-#include "../dialogs/wallet_dialog.h"
-#include "../../core/app/money_manager.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
+#include "main_window.h"
+#include "widgets/wallet_card.h"
+#include "dialogs/wallet_dialog.h"
+#include "manager/money_manager.h"
 #include <QResizeEvent>
 #include <QEvent>
 
-WalletPage::WalletPage(MoneyManager& mm, const std::string& dataDir, MainWindow* mainWin, QWidget *parent)
-    : QWidget(parent), ui(new Ui::WalletPage), moneyManager(mm), dataDirectory(dataDir), mainWindow(mainWin) {
+WalletPage::WalletPage(MoneyManager& mm, MainWindow& mainWin)
+    : QWidget(&mainWin), ui(new Ui::WalletPage), moneyManager(mm), mainWindow(mainWin) {
     ui->setupUi(this);
 
     // Gắn icon tiêu đề trang và đổ bóng
@@ -43,8 +42,6 @@ WalletPage::WalletPage(MoneyManager& mm, const std::string& dataDir, MainWindow*
 }
 
 WalletPage::~WalletPage() { delete ui; }
-
-int WalletPage::getSelectedWalletId() const { return selectedWalletId; }
 
 void WalletPage::onWalletCardClicked(int walletId) {
     selectedWalletId = walletId;
@@ -82,51 +79,42 @@ bool WalletPage::eventFilter(QObject* watched, QEvent* event) {
 
 void WalletPage::on_btnEye_clicked() {
     UiHelper::balanceHidden = ui->btnEye->isChecked();
-    if (mainWindow) mainWindow->refreshAllPages();
-    else refreshData();
+    mainWindow.refreshAllPages();
 }
 
 void WalletPage::on_btnEmptyAdd_clicked() { on_btnAdd_clicked(); }
-
-void WalletPage::saveAndRefresh() {
-    bool saved = moneyManager.saveAll(dataDirectory);
-    if (!saved) UiHelper::showError(this, "Không lưu được dữ liệu.");
-    if (mainWindow) mainWindow->refreshAllPages();
-    else refreshData();
-    if (saved) UiHelper::showInfo(this, "Đã lưu ví.");
-}
 
 void WalletPage::on_btnAdd_clicked() {
     WalletDialog dialog(moneyManager, -1, this);
     if (dialog.exec() != QDialog::Accepted) return;
     if (moneyManager.addWallet(dialog.getName(), dialog.getType(), dialog.getBalance())) {
-        saveAndRefresh();
+        mainWindow.saveAndRefresh("Đã lưu ví.");
     } else {
         UiHelper::showError(this, "Không thể thêm ví. Kiểm tra lại tên ví.");
     }
 }
 
 void WalletPage::on_btnEdit_clicked() {
-    int id = getSelectedWalletId();
+    int id = selectedWalletId;
     if (id < 0) return;
     WalletDialog dialog(moneyManager, id, this);
     if (dialog.exec() != QDialog::Accepted) return;
     if (moneyManager.updateWallet(id, dialog.getName(), dialog.getType())) {
-        saveAndRefresh();
+        mainWindow.saveAndRefresh("Đã lưu ví.");
     } else {
         UiHelper::showError(this, "Không thể sửa ví. Kiểm tra lại tên ví.");
     }
 }
 
 void WalletPage::on_btnDelete_clicked() {
-    int id = getSelectedWalletId();
+    int id = selectedWalletId;
     if (id < 0) return;
     const Wallet* wallet = moneyManager.getWalletManager().findById(id);
     if (!wallet) return;
     QString name = QString::fromStdString(wallet->getName());
     if (!UiHelper::askConfirmation(this, "Xác nhận xóa ví", "Bạn có chắc muốn xóa ví \"" + name + "\"?")) return;
     if (moneyManager.deleteWallet(id)) {
-        saveAndRefresh();
+        mainWindow.saveAndRefresh("Đã lưu ví.");
     } else {
         UiHelper::showError(this, "Ví đang có giao dịch, không thể xóa.");
     }

@@ -1,13 +1,12 @@
 #pragma once
 
 #include <QWidget>
-#include <string>
-#include "../../core/structure/linked_list.h"
+#include "linked_list.h"
 
 class MoneyManager;
 class MainWindow;
 class QDate;
-class TransactionDialog;
+struct TransactionTotals;
 class Transaction;
 class QEvent;
 
@@ -20,7 +19,7 @@ class TransactionPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit TransactionPage(MoneyManager& mm, const std::string& dataDir, MainWindow* mainWin = nullptr, QWidget *parent = nullptr);
+    explicit TransactionPage(MoneyManager& mm, MainWindow& mainWin);
     ~TransactionPage();
 
     void refreshData();
@@ -50,10 +49,8 @@ private slots:
 private:
     Ui::TransactionPage *ui;
     MoneyManager& moneyManager;
-    std::string dataDirectory;
-    MainWindow* mainWindow;
+    MainWindow& mainWindow;
 
-    void loadFilterCombos();
     void loadWalletFilter();
     void loadCategoryFilter();
     void initHeaderAndActions();
@@ -61,14 +58,12 @@ private:
     void initTableAndFilters();
     void populateTable();
     bool loadFilteredTransactions(LinkedList<Transaction*>& list);
-    void updateSummary(const LinkedList<Transaction*>& list);
-    void showEmptyTable();
+    void updateSummary(const TransactionTotals& totals);
+    void showEmptyTable(bool dateInvalid);
     void addTxRow(const Transaction* tx);
     void updateColumnWidths();
     int getSelectedTxId();
-    void saveAndRefresh();
     void resetDates();
     void clearQuickFilterChip();
     void applyQuickDateRange(const QDate& from, const QDate& to);
-    bool updateTransaction(int id, const TransactionDialog& dialog);
 };

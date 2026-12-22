@@ -1,14 +1,13 @@
 #pragma once
 
 #include <string>
-#include "../utils/utils.h"
+#include "utils.h"
 
 // Phân loại giao dịch
 enum class TransactionType {
     INCOME = 1,  // Khoản thu
     EXPENSE = 2  // Khoản chi
 };
-
 
 // Lớp cơ sở trừu tượng đại diện cho một Giao dịch tài chính
 class Transaction {
@@ -21,7 +20,6 @@ private:
     int categoryId;        // Mã danh mục tương ứng
 
 protected:
-    Transaction();
     Transaction(int id, long long amount, const Date& date, const std::string& note, int walletId, int categoryId);
 
 public:
@@ -53,7 +51,6 @@ public:
 // Lớp đại diện cho Khoản Thu nhập
 class Income : public Transaction {
 public:
-    Income();
     Income(int id, long long amount, const Date& date, const std::string& note, int walletId, int categoryId);
 
     // Ghi đè phương thức thuần ảo
@@ -65,7 +62,6 @@ public:
 // Lớp đại diện cho Khoản Chi tiêu
 class Expense : public Transaction {
 public:
-    Expense();
     Expense(int id, long long amount, const Date& date, const std::string& note, int walletId, int categoryId);
 
     // Ghi đè phương thức thuần ảo

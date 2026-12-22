@@ -3,8 +3,8 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QGraphicsDropShadowEffect>
-#include "../core/utils/utils.h"
-#include "../core/manager/transaction_manager.h"
+#include "utils.h"
+#include "manager/transaction_manager.h"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -56,22 +56,18 @@ static const char* kMsgBoxStyle =
     "border-radius: 10px; font-weight: 600; min-height: 38px; min-width: 80px; padding: 0 16px; } "
     "QPushButton:hover { background-color: #155EEF; }";
 
-void showError(QWidget* parent, const QString& message) {
-    QMessageBox box(parent);
-    box.setWindowTitle("Thông báo lỗi");
-    box.setText(message);
-    box.setIcon(QMessageBox::Warning);
+static void showMessage(QWidget* parent, QMessageBox::Icon icon, const QString& title, const QString& message) {
+    QMessageBox box(icon, title, message, QMessageBox::Ok, parent);
     box.setStyleSheet(kMsgBoxStyle);
     box.exec();
 }
 
+void showError(QWidget* parent, const QString& message) {
+    showMessage(parent, QMessageBox::Warning, "Thông báo lỗi", message);
+}
+
 void showInfo(QWidget* parent, const QString& message) {
-    QMessageBox box(parent);
-    box.setWindowTitle("Thông báo");
-    box.setText(message);
-    box.setIcon(QMessageBox::Information);
-    box.setStyleSheet(kMsgBoxStyle);
-    box.exec();
+    showMessage(parent, QMessageBox::Information, "Thông báo", message);
 }
 
 bool askConfirmation(QWidget* parent, const QString& title, const QString& message) {
@@ -104,22 +100,10 @@ void setupWindowTheme(QWidget* widget) {
     HWND hwnd = reinterpret_cast<HWND>(widget->winId());
     if (!hwnd) return;
 
-    HMODULE dwmapi = GetModuleHandleW(L"dwmapi.dll");
-    if (!dwmapi) {
-        dwmapi = LoadLibraryW(L"dwmapi.dll");
-    }
-    if (dwmapi) {
-        typedef HRESULT (WINAPI *DwmSetWindowAttrFunc)(HWND, DWORD, LPCVOID, DWORD);
-        DwmSetWindowAttrFunc pDwmSetWindowAttribute = reinterpret_cast<DwmSetWindowAttrFunc>(
-            GetProcAddress(dwmapi, "DwmSetWindowAttribute")
-        );
-        if (pDwmSetWindowAttribute) {
-            COLORREF captionColor = RGB(30, 111, 255); // #1E6FFF
-            COLORREF textColor = RGB(255, 255, 255);
-            pDwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &captionColor, sizeof(captionColor));
-            pDwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, &textColor, sizeof(textColor));
-        }
-    }
+    const COLORREF captionColor = RGB(30, 111, 255);
+    const COLORREF textColor = RGB(255, 255, 255);
+    DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &captionColor, sizeof(captionColor));
+    DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, &textColor, sizeof(textColor));
 #else
     Q_UNUSED(widget);
 #endif
@@ -154,12 +138,8 @@ void applyCardShadows(const std::initializer_list<QWidget*>& targets, int blurRa
     }
 }
 
-QColor colorPrimary()   { return QColor("#1E6FFF"); }
-QColor colorNavy()      { return QColor("#0B2A6B"); }
 QColor colorIncome()    { return QColor("#0E8F4F"); }
 QColor colorExpense()   { return QColor("#E0173D"); }
-QColor colorIncomeBg()  { return QColor("#EAFBF3"); }
-QColor colorExpenseBg() { return QColor("#FFF0F3"); }
 
 QString getCategoryIcon(const QString& name) {
     QString lower = name.toLower();
@@ -178,13 +158,11 @@ QString getCategoryIcon(const QString& name) {
     return QString::fromUtf8("🏷️");
 }
 
-QString getWalletIcon(const QString& name, int walletType) {
-    QString lower = name.toLower();
-    if (lower.contains("tiền mặt") || walletType == 0)
-        return QString::fromUtf8("💵");
-    if (lower.contains("momo") || lower.contains("zalo") || lower.contains("viettel") || walletType == 2)
-        return QString::fromUtf8("📱");
-    return QString::fromUtf8("🏦");
+QString getWalletIcon(WalletType type) {
+    if (type == WalletType::CASH) return QString::fromUtf8("💵");
+    if (type == WalletType::EWALLET) return QString::fromUtf8("📱");
+    if (type == WalletType::BANK) return QString::fromUtf8("🏦");
+    return QString::fromUtf8("👛");
 }
 
 } // namespace UiHelper

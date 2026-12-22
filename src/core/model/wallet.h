@@ -10,7 +10,6 @@ enum class WalletType {
     OTHER = 4     // Khác
 };
 
-std::string walletTypeToString(WalletType type);
 WalletType walletTypeFromInt(int typeVal);
 
 // Thực thể Ví tiền
@@ -22,7 +21,6 @@ private:
     long long balance; // Số dư tiền tệ (đơn vị: VNĐ)
 
 public:
-    Wallet();
     Wallet(int id, std::string name, WalletType type, long long balance);
 
     int getId() const;

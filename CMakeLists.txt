@@ -5,51 +5,30 @@ project(MoneyManager VERSION 1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# ==============================================================================
-# 1. THU VIEN TINH CORE (C++ thuan, khong dung Qt)
-# ==============================================================================
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+# Thu vien C++ thuan, khong phu thuoc Qt
 add_library(core STATIC
-    src/core/utils/utils.cpp
+    src/core/utils.cpp
     src/core/model/user.cpp
     src/core/model/wallet.cpp
     src/core/model/category.cpp
     src/core/model/transaction.cpp
-    src/core/storage/file_storage.cpp
+    src/core/file_storage.cpp
     src/core/manager/wallet_manager.cpp
     src/core/manager/category_manager.cpp
     src/core/manager/transaction_manager.cpp
     src/core/manager/user_manager.cpp
-    src/core/app/money_manager.cpp
+    src/core/manager/money_manager.cpp
 )
 
-target_include_directories(core PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/core
-    ${CMAKE_CURRENT_SOURCE_DIR}
-)
+target_include_directories(core PUBLIC src/core)
 
-if(MSVC)
-    target_compile_options(core PRIVATE /utf-8)
-endif()
-
-# ==============================================================================
-# 2. TARGET CONSOLE_TEST (Kiem thu logic tren console, khong can Qt)
-# ==============================================================================
-add_executable(console_test
-    tests/test_console.cpp
-)
-target_link_libraries(console_test PRIVATE core)
-target_include_directories(console_test PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/core
-    ${CMAKE_CURRENT_SOURCE_DIR}
-)
-
-# ==============================================================================
-# 3. TARGET GIAO DIEN (Desktop Qt Widgets)
-# Chi khoi tao khi tim thay Qt6 va da co file src/ui/main.cpp
-# ==============================================================================
-find_package(Qt6 COMPONENTS Widgets Core Gui QUIET)
-if(Qt6_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/main.cpp")
-    message(STATUS "Da tim thay Qt6 va src/ui/main.cpp -> Tao target GUI MoneyManager")
+# Co the build rieng core tren may chua cai Qt.
+find_package(Qt6 COMPONENTS Widgets QUIET)
+if(Qt6_FOUND)
     set(CMAKE_AUTOMOC ON)
     set(CMAKE_AUTOUIC ON)
     set(CMAKE_AUTORCC ON)
@@ -62,20 +41,10 @@ if(Qt6_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/main.cpp")
     )
 
     add_executable(MoneyManager WIN32 ${UI_SOURCES})
-    target_link_libraries(MoneyManager PRIVATE core Qt6::Widgets Qt6::Core Qt6::Gui)
+    target_link_libraries(MoneyManager PRIVATE core Qt6::Widgets)
     if(WIN32)
         target_link_libraries(MoneyManager PRIVATE dwmapi)
     endif()
-    target_include_directories(MoneyManager PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/core
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
-        ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_CURRENT_BINARY_DIR}
-    )
+    target_include_directories(MoneyManager PRIVATE src/ui)
     target_compile_definitions(MoneyManager PRIVATE DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
-    if(MSVC)
-        target_compile_options(MoneyManager PRIVATE /utf-8)
-    endif()
-else()
-    message(STATUS "Che do Core/Console: Chua co src/ui/main.cpp hoac chua co Qt6 Widgets.")
 endif()

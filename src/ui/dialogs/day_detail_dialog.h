@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QDialog>
-#include "../../core/utils/utils.h"
+#include "utils.h"
 
 class MoneyManager;
 class MainWindow;

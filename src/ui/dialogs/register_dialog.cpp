@@ -1,7 +1,7 @@
 #include "register_dialog.h"
 #include "ui_register_dialog.h"
-#include "../gui_helpers.h"
-#include "../../core/app/money_manager.h"
+#include "gui_helpers.h"
+#include "manager/money_manager.h"
 #include <filesystem>
 
 RegisterDialog::RegisterDialog(MoneyManager& mm, const std::string& dataDir, QWidget *parent)
@@ -36,12 +36,15 @@ void RegisterDialog::on_btnSave_clicked() {
 
     if (!checkRegistrationFields(ui, user, pass, confirm)) return;
 
-    if (!moneyManager.registerUser(user, pass, name)) {
-        ui->lblError->setText("Tên đăng nhập không hợp lệ hoặc đã được sử dụng!");
+    RegisterResult result = moneyManager.registerUser(user, pass, name, dataDirectory);
+    if (result == RegisterResult::SAVE_FAILED) {
+        ui->lblError->setText("Không lưu được tài khoản. Vui lòng thử lại.");
         return;
     }
-
-    moneyManager.saveUsers(dataDirectory);
+    if (result == RegisterResult::INVALID_INPUT) {
+        ui->lblError->setText("Tên đăng nhập đã dùng hoặc thông tin không hợp lệ.");
+        return;
+    }
     registeredUsername = user;
     accept();
 }

@@ -1,6 +1,6 @@
 /* ==========================================================================
    MONEYMANAGER DESIGN TOKENS (C++17 Qt 6 Widgets)
-   Bang mau & Thong so he thong chuan PBL2 theo prompt goc:
+   Bang mau & Thong so he thong chuan PBL2:
    - Mau chinh (Primary):     #1E6FFF (hover: #155EEF, pressed: #0B43AB)
    - Mau Navy (Tieu de/Text): #0B2A6B (chu chinh, tieu de card, brand)
    - Mau chu phu (Muted):     #5B6B8C (chu phu, nhan mo ta, placeholder)
@@ -268,8 +268,7 @@ QLabel#lblPageSubtitle {
 }
 
 /* 8. Thẻ và khung chứa (Cards & Containers, bo góc 18px) */
-QFrame[property="card"], #frmFilter, #frmChart, #frmDonut, #frmCalendarCard, #frmTableCard,
-#cardAccount, #cardUtilities, #cardChangePassword {
+QFrame[property="card"], #frmFilter, #frmChart, #frmDonut, #frmCalendarCard, #frmTableCard {
     background-color: #FFFFFF;
     border: 1px solid #DCE8FA;
     border-radius: 18px;
@@ -298,12 +297,6 @@ QLabel[property="amount-balance"], #lblTotalBalance, #lblNetTotal, #lblDayNet {
     color: #1E6FFF;
     font-size: 26px;
     font-weight: 700;
-}
-
-#cardBalance {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFFFFF, stop:0.65 #FFFFFF, stop:1 #EBF3FE);
-    border: 1px solid #DCE8FA;
-    border-radius: 18px;
 }
 
 #cardIncome {
@@ -526,7 +519,7 @@ QPushButton:disabled {
 }
 
 /* 11. Ô nhập liệu và hộp chọn (Form Inputs & Combobox, bo góc 12px, cao 42px) */
-QLineEdit, QComboBox, QDateEdit, QSpinBox {
+QLineEdit, QComboBox {
     min-height: 42px;
     background-color: #FFFFFF;
     border: 1px solid #D5E1F5;
@@ -535,11 +528,11 @@ QLineEdit, QComboBox, QDateEdit, QSpinBox {
     color: #0B2A6B;
 }
 
-QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus {
+QLineEdit:focus, QComboBox:focus {
     border: 1.5px solid #1E6FFF;
 }
 
-QLineEdit:disabled, QComboBox:disabled, QDateEdit:disabled, QSpinBox:disabled {
+QLineEdit:disabled, QComboBox:disabled {
     background-color: #F8FAFD;
     border: 1px solid #D5E1F5;
     color: #94A3B8;
@@ -575,23 +568,6 @@ QComboBox QAbstractItemView::item {
 
 QComboBox QAbstractItemView::item:hover {
     background-color: #F8FAFD;
-}
-
-QDateEdit::drop-down {
-    border: none;
-    width: 26px;
-    min-width: 26px;
-}
-
-QDateEdit {
-    padding-right: 28px;
-    min-width: 125px;
-}
-
-QSpinBox::up-button, QSpinBox::down-button {
-    border: none;
-    background: transparent;
-    width: 18px;
 }
 
 /* 12. Bảng dữ liệu (TableWidget, Header #F1F6FF, Row cao 48px) */
@@ -651,45 +627,6 @@ QHeaderView::section {
     font-weight: 600;
     font-size: 13px;
     min-height: 40px;
-}
-
-/* 13. Calendar Widget & Popups */
-QCalendarWidget QWidget {
-    background-color: #FFFFFF;
-    color: #0B2A6B;
-}
-
-QCalendarWidget QToolButton {
-    background-color: transparent;
-    color: #0B2A6B;
-    font-weight: 600;
-    border: none;
-    border-radius: 8px;
-    padding: 4px;
-}
-
-QCalendarWidget QToolButton:hover {
-    background-color: #E0EDFF;
-    color: #1E6FFF;
-}
-
-QCalendarWidget QTableView {
-    background-color: #FFFFFF;
-    selection-background-color: #1E6FFF;
-    selection-color: #FFFFFF;
-    gridline-color: #F1F6FF;
-    outline: 0;
-}
-
-QCalendarWidget QTableView::item:hover {
-    background-color: #E0EDFF;
-    color: #1E6FFF;
-}
-
-QCalendarWidget #qt_calendar_navigationbar {
-    background-color: #F1F6FF;
-    border-bottom: 1px solid #DCE8FA;
-    padding: 4px;
 }
 
 /* 14. Wallet Cards */
@@ -770,12 +707,8 @@ QFrame#WalletCard[selected="true"] {
     font-weight: 700;
 }
 
-#WalletCard #lblBalance[negative="true"], #WalletCard #lblWarning {
+#WalletCard #lblBalance[negative="true"] {
     color: #E0173D;
-}
-
-#WalletCard #lblWarning {
-    font-size: 12px;
 }
 
 #WalletPage #cardBalance {
@@ -931,24 +864,35 @@ QPushButton#addWalletCard:hover,
 
 /* 17. DatePickerField Styling */
 DatePickerField {
-    min-height: 42px;
+    min-height: 40px;
     padding: 0 34px 0 12px;
-    border: 1px solid #D5E1F5;
-    border-radius: 12px;
+    border: 1px solid #D7E4F4;
+    border-radius: 9px;
     background-color: #FFFFFF;
-    color: #0B2A6B;
+    color: #102748;
     font-size: 13px;
     font-weight: 500;
 }
 
 DatePickerField:focus {
-    border: 1.5px solid #1E6FFF;
+    border: 1.5px solid #1A6BEB;
+}
+
+DatePickerField[invalid="true"]:enabled {
+    background-color: #FFF5F5;
+    color: #EF4444;
+    border: 1.5px solid #EF4444;
+    font-weight: 600;
+}
+
+DatePickerField[invalid="true"]:focus {
+    border-color: #DC2626;
 }
 
 DatePickerField:disabled {
     background-color: #F8FAFD;
     color: #94A3B8;
-    border: 1px solid #D5E1F5;
+    border: 1px solid #CBD5E1;
 }
 
 /* 18. DatePickerPopup Styling */

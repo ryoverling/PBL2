@@ -1,5 +1,5 @@
 #include "donut_widget.h"
-#include "../gui_helpers.h"
+#include "gui_helpers.h"
 #include <QPainter>
 #include <cmath>
 

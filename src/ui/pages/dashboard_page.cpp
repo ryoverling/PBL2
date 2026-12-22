@@ -1,13 +1,13 @@
 #include "dashboard_page.h"
 #include "ui_dashboard_page.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_kpi.h"
-#include "../gui_icons_nav.h"
-#include "../main_window.h"
-#include "../dialogs/transaction_dialog.h"
-#include "../dialogs/day_detail_dialog.h"
-#include "../dialogs/plan_dialog.h"
-#include "../../core/app/money_manager.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
+#include "main_window.h"
+#include "dialogs/transaction_dialog.h"
+#include "dialogs/day_detail_dialog.h"
+#include "dialogs/plan_dialog.h"
+#include "manager/money_manager.h"
+#include "file_storage.h"
 #include <QStyle>
 
 void DashboardPage::setupCardShadows() {
@@ -27,8 +27,8 @@ void DashboardPage::setupRecentTable() {
     ui->tblRecentTransactions->verticalHeader()->setDefaultSectionSize(48);
 }
 
-DashboardPage::DashboardPage(MoneyManager& mm, const std::string& dataDir, MainWindow* mainWin, QWidget *parent)
-    : QWidget(parent), ui(new Ui::DashboardPage), moneyManager(mm),
+DashboardPage::DashboardPage(MoneyManager& mm, const std::string& dataDir, MainWindow& mainWin)
+    : QWidget(&mainWin), ui(new Ui::DashboardPage), moneyManager(mm),
       dataDirectory(dataDir), mainWindow(mainWin) {
     ui->setupUi(this);
 
@@ -54,7 +54,7 @@ DashboardPage::DashboardPage(MoneyManager& mm, const std::string& dataDir, MainW
     Date today = Date::today();
     ui->monthPicker->setMonthYear(today.month, today.year);
 
-    PlanDialog::loadPlanFromFile(dataDirectory, currentPlan);
+    FileStorage::loadPlan(dataDirectory, currentPlan);
     refreshData();
 }
 
@@ -114,23 +114,10 @@ void DashboardPage::populateRecentTable() {
     }
 }
 
-void DashboardPage::updateCards() {
-    int month = selectedMonth(), year = selectedYear();
-    long long income = 0, expense = 0;
-    moneyManager.getMonthlyTotals(month, year, income, expense);
-    ui->lblTotalIncome->setText(UiHelper::formatMoneyVND(income));
-    ui->lblTotalExpense->setText(UiHelper::formatMoneyVND(expense));
-    long long net = moneyManager.getMonthlyDifference(month, year);
-    ui->lblNetTotal->setText(UiHelper::formatMoneyVND(net));
-    const char* netProp = "zero";
-    if (net > 0) {
-        netProp = "positive";
-    } else if (net < 0) {
-        netProp = "negative";
-    }
-    ui->lblNetTotal->setProperty("netState", netProp);
-    ui->lblNetTotal->style()->unpolish(ui->lblNetTotal);
-    ui->lblNetTotal->style()->polish(ui->lblNetTotal);
+void DashboardPage::updateCards(const TransactionTotals& totals) {
+    ui->lblTotalIncome->setText(UiHelper::formatMoneyVND(totals.income));
+    ui->lblTotalExpense->setText(UiHelper::formatMoneyVND(totals.expense));
+    ui->lblNetTotal->setText(UiHelper::formatMoneyVND(totals.income - totals.expense));
     ui->lblTotalBalance->setText(UiHelper::formatBalance(moneyManager.getWalletManager().getTotalBalance()));
     ui->btnEye->setChecked(UiHelper::balanceHidden);
 }
@@ -140,14 +127,12 @@ void DashboardPage::updateCalendar() {
     ui->calDaily->setData(selectedMonth(), selectedYear(), daily.days);
 }
 
-void DashboardPage::updateBudgetProgress() {
+void DashboardPage::updateBudgetProgress(long long expense) {
     if (currentPlan.monthlyBudget <= 0) {
         ui->prgBudget->setValue(0);
         ui->lblBudgetLabel->setText("Ngân sách chi tiêu tháng: Chưa thiết lập");
         return;
     }
-    long long income = 0, expense = 0;
-    moneyManager.getMonthlyTotals(selectedMonth(), selectedYear(), income, expense);
     double pct = (double)expense / (double)currentPlan.monthlyBudget * 100.0;
     int clampedVal = qBound(0, static_cast<int>(pct), 100);
     ui->prgBudget->setValue(clampedVal);
@@ -192,7 +177,7 @@ void DashboardPage::updateGoalProgress() {
     ui->lblGoalLabel->setText(goalStr);
 }
 
-void DashboardPage::updatePlanCard() {
+void DashboardPage::updatePlanCard(long long expense) {
     if (!currentPlan.hasPlan()) {
         ui->widgetPlanData->setVisible(false);
         ui->lblEmptyPlan->setVisible(true);
@@ -204,14 +189,15 @@ void DashboardPage::updatePlanCard() {
     ui->lblEmptyPlan->setVisible(false);
     ui->btnEditPlan->setText("Thiết lập");
 
-    updateBudgetProgress();
+    updateBudgetProgress(expense);
     updateGoalProgress();
 }
 
 void DashboardPage::refreshData() {
-    updateCards();
+    TransactionTotals totals = moneyManager.getMonthlyTotals(selectedMonth(), selectedYear());
+    updateCards(totals);
     updateCalendar();
-    updatePlanCard();
+    updatePlanCard(totals.expense);
     populateRecentTable();
 }
 
@@ -221,34 +207,26 @@ void DashboardPage::on_monthPicker_monthYearChanged(int, int) {
 
 void DashboardPage::on_btnEye_clicked() {
     UiHelper::balanceHidden = ui->btnEye->isChecked();
-    if (mainWindow) mainWindow->refreshAllPages();
-    else refreshData();
+    mainWindow.refreshAllPages();
 }
 
 void DashboardPage::on_btnViewAll_clicked() {
-    if (mainWindow) mainWindow->showTransactions();
+    mainWindow.showTransactions();
 }
 
 void DashboardPage::on_btnAddTransaction_clicked() {
     TransactionDialog dialog(moneyManager, -1, this);
     if (dialog.exec() != QDialog::Accepted) return;
-    int id = moneyManager.getTransactionManager().getNextId();
-    Transaction* tx = dialog.createTransaction(id, 0);
-    CategoryType type = dialog.getType() == TransactionType::INCOME ? CategoryType::INCOME : CategoryType::EXPENSE;
-    if (!moneyManager.addTransaction(tx, dialog.getCategoryName(), type)) {
-        delete tx;
+    if (!dialog.applyChanges()) {
         UiHelper::showError(this, "Không thể thêm giao dịch.");
         return;
     }
-    bool saved = moneyManager.saveAll(dataDirectory);
-    if (!saved) UiHelper::showError(this, "Không lưu được dữ liệu.");
-    if (mainWindow) mainWindow->refreshAllPages(); else refreshData();
-    if (saved) UiHelper::showInfo(this, "Đã lưu giao dịch.");
+    mainWindow.saveAndRefresh("Đã lưu giao dịch.");
 }
 
 void DashboardPage::on_calDaily_dayClicked(int day) {
     Date target(day, selectedMonth(), selectedYear());
-    DayDetailDialog dlg(moneyManager, target, mainWindow, this);
+    DayDetailDialog dlg(moneyManager, target, &mainWindow, this);
     dlg.exec();
 }
 
@@ -256,12 +234,11 @@ void DashboardPage::on_btnEditPlan_clicked() {
     PlanDialog dlg(currentPlan, this);
     if (dlg.exec() == QDialog::Accepted) {
         BudgetPlan newPlan = dlg.getPlan();
-        if (!PlanDialog::savePlanToFile(dataDirectory, newPlan)) {
+        if (!FileStorage::savePlan(dataDirectory, newPlan)) {
             UiHelper::showError(this, "Không thể lưu kế hoạch tài chính vào tệp.");
             return;
         }
         currentPlan = newPlan;
-        updatePlanCard();
-        if (mainWindow) mainWindow->refreshAllPages();
+        updatePlanCard(moneyManager.getMonthlyTotals(selectedMonth(), selectedYear()).expense);
     }
 }

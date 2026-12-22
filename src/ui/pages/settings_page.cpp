@@ -1,9 +1,9 @@
 #include "settings_page.h"
 #include "ui_settings_page.h"
-#include "../main_window.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_nav.h"
-#include "../../core/app/money_manager.h"
+#include "main_window.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
+#include "manager/money_manager.h"
 #include <QMessageBox>
 #include <QPushButton>
 #include <QPainter>
@@ -81,8 +81,8 @@ void SettingsPage::clearPasswordErrors() {
     ui->edtConfirmPassword->setStyleSheet("");
 }
 
-SettingsPage::SettingsPage(MoneyManager& mm, const std::string&, const std::string& baseDir, MainWindow* mainWin, QWidget *parent)
-    : QWidget(parent), ui(new Ui::SettingsPage), moneyManager(mm),
+SettingsPage::SettingsPage(MoneyManager& mm, const std::string& baseDir, MainWindow& mainWin)
+    : QWidget(&mainWin), ui(new Ui::SettingsPage), moneyManager(mm),
       baseDataDirectory(baseDir), mainWindow(mainWin) {
     ui->setupUi(this);
     setupCards();
@@ -106,36 +106,28 @@ void SettingsPage::refreshData() {
     on_chkShowPassword_toggled(false);
 }
 
+bool SettingsPage::showInputError(QLineEdit* input, const QString& message) {
+    input->setStyleSheet("QLineEdit { border: 1.5px solid #E0173D; }");
+    lblPasswordError->setText(message);
+    lblPasswordError->setVisible(true);
+    UiHelper::showError(this, message);
+    return false;
+}
+
 bool SettingsPage::validatePasswords() {
     if (ui->edtOldPassword->text().isEmpty()) {
-        ui->edtOldPassword->setStyleSheet("QLineEdit { border: 1.5px solid #E0173D; }");
-        lblPasswordError->setText("Vui lòng nhập mật khẩu hiện tại.");
-        lblPasswordError->setVisible(true);
-        UiHelper::showError(this, "Vui lòng nhập đầy đủ thông tin.");
-        return false;
+        return showInputError(ui->edtOldPassword, "Vui lòng nhập mật khẩu hiện tại.");
     }
-    if (ui->edtNewPassword->text().isEmpty()) {
-        ui->edtNewPassword->setStyleSheet("QLineEdit { border: 1.5px solid #E0173D; }");
-        lblPasswordError->setText("Vui lòng nhập mật khẩu mới.");
-        lblPasswordError->setVisible(true);
-        UiHelper::showError(this, "Vui lòng nhập đầy đủ thông tin.");
-        return false;
+    const QString password = ui->edtNewPassword->text();
+    if (password.isEmpty()) {
+        return showInputError(ui->edtNewPassword, "Vui lòng nhập mật khẩu mới.");
     }
-    if (ui->edtNewPassword->text().size() < 4) {
-        ui->edtNewPassword->setStyleSheet("QLineEdit { border: 1.5px solid #E0173D; }");
-        lblPasswordError->setText("Mật khẩu mới cần ít nhất 4 ký tự.");
-        lblPasswordError->setVisible(true);
-        UiHelper::showError(this, "Mật khẩu mới cần ít nhất 4 ký tự.");
-        return false;
+    if (password.size() < 4) {
+        return showInputError(ui->edtNewPassword, "Mật khẩu mới cần ít nhất 4 ký tự.");
     }
-    if (ui->edtNewPassword->text() != ui->edtConfirmPassword->text()) {
-        ui->edtConfirmPassword->setStyleSheet("QLineEdit { border: 1.5px solid #E0173D; }");
-        lblPasswordError->setText("Mật khẩu nhập lại không khớp.");
-        lblPasswordError->setVisible(true);
-        UiHelper::showError(this, "Mật khẩu nhập lại không khớp.");
-        return false;
+    if (password != ui->edtConfirmPassword->text()) {
+        return showInputError(ui->edtConfirmPassword, "Mật khẩu nhập lại không khớp.");
     }
-    lblPasswordError->setVisible(false);
     return true;
 }
 
@@ -175,5 +167,5 @@ void SettingsPage::on_btnLogout_clicked() {
     if (box.clickedButton() != logout) return;
     moneyManager.logout();
     UiHelper::balanceHidden = true;
-    if (mainWindow) mainWindow->performLogout();
+    mainWindow.performLogout();
 }

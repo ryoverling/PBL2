@@ -22,10 +22,6 @@ public:
     bool isValidDate() const { return m_date.isValid(); }
     void clearDate();
 
-    // Định dạng chuỗi yyyy-MM-dd phục vụ file_storage
-    QString toIsoString() const;
-    void setIsoString(const QString& iso);
-
 public slots:
     void openCalendarDialog();
 
@@ -39,18 +35,15 @@ protected:
     void changeEvent(QEvent* event) override;
 
 private slots:
-    void onUserTextChanged(const QString& text);
 
 private:
-    void init();
-    void updateAppearance();
+    void readInput(bool finished);
+    void applyDate(const QDate& date, bool hasError);
     void updateIcon();
     void handleDigitInput(QKeyEvent* event);
-    static QIcon createCalendarSvgIcon(const QColor& color);
 
     QDate m_date;
     QAction* m_calendarAction = nullptr;
-    bool m_blockSignals = false;
     bool m_hasError = false;
 };
 

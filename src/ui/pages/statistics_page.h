@@ -2,6 +2,7 @@
 
 #include <QWidget>
 
+struct TransactionTotals;
 class MoneyManager;
 
 namespace Ui {
@@ -17,7 +18,6 @@ public:
     ~StatisticsPage();
 
     void refreshData();
-    void setInitialPeriod(int month, int year);
     int selectedMonth() const;
     int selectedYear() const;
 
@@ -27,11 +27,9 @@ private slots:
 private:
     Ui::StatisticsPage *ui;
     MoneyManager& moneyManager;
-    bool initialPeriodSet = false;
 
-    void updateCards();
-    void updateChart();
-    void updateCategories();
+    void updateCards(const TransactionTotals& totals);
+    void updateCategories(long long expense);
     void addCategoryRow(int index);
-    void updateComparison();
+    void updateComparison(long long expense, long long previousExpense);
 };

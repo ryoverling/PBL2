@@ -10,7 +10,6 @@ private:
     std::string name;
 
 public:
-    User();
     User(std::string username, std::string password, std::string name);
 
     std::string getUsername() const;

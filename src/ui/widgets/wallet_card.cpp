@@ -1,8 +1,8 @@
 #include "wallet_card.h"
 #include "ui_wallet_card.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_wallet.h"
-#include "../../core/model/wallet.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
+#include "model/wallet.h"
 #include <QMouseEvent>
 #include <QResizeEvent>
 #include <QStyle>
@@ -16,22 +16,23 @@ WalletCard::WalletCard(const Wallet& wallet, QWidget* parent)
 
     QString lower = fullName.toLower();
     QString kind = "bank";
-    if (lower.contains("momo") || wallet.getType() == WalletType::EWALLET) {
+    if (wallet.getType() == WalletType::EWALLET) {
         kind = "ewallet";
-    } else if (lower.contains("tiền mặt") || wallet.getType() == WalletType::CASH) {
+    } else if (wallet.getType() == WalletType::CASH) {
         kind = "cash";
-    } else if (lower.contains("tp") || lower.contains("tpbank") || lower.contains("tp bank")) {
+    } else if (wallet.getType() == WalletType::BANK && lower.contains("tp")) {
         kind = "tpbank";
     }
 
     setProperty("walletType", kind);
     setProperty("selected", false);
 
-    ui->lblCardIcon->setPixmap(GuiIcons::createWalletCardIcon(fullName, (int)wallet.getType(), 42));
+    ui->lblCardIcon->setPixmap(GuiIcons::createWalletCardIcon(kind));
     ui->lblName->setText(fullName);
 
     QString typeStr = (kind == "ewallet") ? "Ví điện tử" : "Ngân hàng";
     if (kind == "cash") typeStr = "Tiền mặt";
+    if (wallet.getType() == WalletType::OTHER) typeStr = "Khác";
     ui->lblType->setText(typeStr);
     ui->lblType->setProperty("walletType", kind);
 

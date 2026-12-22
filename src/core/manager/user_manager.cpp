@@ -1,28 +1,18 @@
 #include "user_manager.h"
-#include "../storage/file_storage.h"
+#include "file_storage.h"
 #include "category_manager.h"
+#include "utils.h"
 #include <filesystem>
 #include <cctype>
 
 namespace fs = std::filesystem;
 
-static bool equalsIgnoreCase(const std::string& a, const std::string& b) {
-    if (a.size() != b.size()) return false;
-    for (size_t i = 0; i < a.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(a[i])) !=
-            std::tolower(static_cast<unsigned char>(b[i]))) return false;
-    }
-    return true;
-}
-
-UserManager::UserManager() = default;
-
 bool UserManager::loadUsers(const std::string& filePath) {
-    if (!fs::exists(filePath)) {
-        clear();
-        return true;
-    }
-    return FileStorage::loadUsers(filePath, users);
+    std::error_code error;
+    if (fs::exists(filePath, error)) return FileStorage::loadUsers(filePath, users);
+    if (error) return false;
+    users.clear();
+    return true;
 }
 
 bool UserManager::saveUsers(const std::string& filePath) const {
@@ -50,15 +40,21 @@ bool UserManager::isValidPassword(const std::string& password) {
     return true;
 }
 
-bool UserManager::registerUser(const std::string& username, const std::string& password, const std::string& name) {
-    if (!isValidUsername(username) || !isValidPassword(password)) return false;
-    if (hasUser(username)) return false;
+RegisterResult UserManager::registerUser(const std::string& username, const std::string& password,
+                                         const std::string& name, const std::string& filePath) {
+    if (!isValidUsername(username) || !isValidPassword(password) || hasUser(username)) {
+        return RegisterResult::INVALID_INPUT;
+    }
 
     std::string displayName = CategoryManager::normalizeName(name);
     if (displayName.empty()) displayName = username;
 
     users.pushBack(User(username, password, displayName));
-    return true;
+    if (saveUsers(filePath)) return RegisterResult::SUCCESS;
+
+    // Cho phép đăng ký lại nếu ghi file thất bại.
+    users.removeIf([&](const User& user) { return user.getUsername() == username; });
+    return RegisterResult::SAVE_FAILED;
 }
 
 bool UserManager::login(const std::string& username, const std::string& password) const {
@@ -76,39 +72,17 @@ bool UserManager::changePassword(const std::string& username, const std::string&
 }
 
 User* UserManager::findByUsername(const std::string& username) {
-    for (Node<User>* cur = users.getHead(); cur != nullptr; cur = cur->next) {
-        if (equalsIgnoreCase(cur->data.getUsername(), username)) {
-            return &(cur->data);
-        }
-    }
-    return nullptr;
+    return users.findIf([&](const User& user) {
+        return equalsIgnoreCase(user.getUsername(), username);
+    });
 }
 
 const User* UserManager::findByUsername(const std::string& username) const {
-    for (const Node<User>* cur = users.getHead(); cur != nullptr; cur = cur->next) {
-        if (equalsIgnoreCase(cur->data.getUsername(), username)) {
-            return &(cur->data);
-        }
-    }
-    return nullptr;
+    return users.findIf([&](const User& user) {
+        return equalsIgnoreCase(user.getUsername(), username);
+    });
 }
 
 bool UserManager::hasUser(const std::string& username) const {
     return findByUsername(username) != nullptr;
-}
-
-size_t UserManager::getCount() const {
-    return users.getSize();
-}
-
-void UserManager::clear() {
-    users.clear();
-}
-
-LinkedList<User>& UserManager::getUsers() {
-    return users;
-}
-
-const LinkedList<User>& UserManager::getUsers() const {
-    return users;
 }

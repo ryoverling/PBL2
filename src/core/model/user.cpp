@@ -1,7 +1,5 @@
 #include "user.h"
 
-User::User() = default;
-
 User::User(std::string username, std::string password, std::string name)
     : username(username), password(password), name(name) {}
 

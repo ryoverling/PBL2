@@ -1,10 +1,9 @@
 #include "day_detail_dialog.h"
 #include "ui_day_detail_dialog.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_kpi.h"
-#include "../gui_icons_nav.h"
-#include "../main_window.h"
-#include "../../core/app/money_manager.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
+#include "main_window.h"
+#include "manager/money_manager.h"
 #include <QHeaderView>
 #include <QLabel>
 #include <QHBoxLayout>
@@ -133,17 +132,14 @@ void DayDetailDialog::populateData() {
     LinkedList<Transaction*> list;
     moneyManager.getFilteredTransactions(list, targetDate, targetDate);
 
-    long long income = 0;
-    long long expense = 0;
+    TransactionTotals totals;
     ui->tblDayTransactions->setRowCount(0);
 
     for (const Node<Transaction*>* cur = list.getHead(); cur; cur = cur->next) {
         const Transaction* tx = cur->data;
         if (!tx) continue;
 
-        if (tx->getType() == TransactionType::INCOME) income += tx->getAmount();
-        else expense += tx->getAmount();
-
+        totals.add(*tx);
         addDayRow(tx, ui->tblDayTransactions->rowCount());
     }
 
@@ -160,7 +156,7 @@ void DayDetailDialog::populateData() {
         ui->tblDayTransactions->setRowHeight(0, 60);
     }
 
-    updateSummaryTotals(income, expense);
+    updateSummaryTotals(totals.income, totals.expense);
 }
 
 void DayDetailDialog::on_btnClose_clicked() {

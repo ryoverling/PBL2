@@ -1,73 +1,40 @@
 #include "date_picker_field.h"
 #include "date_picker_popup.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_nav.h"
+#include "icons/gui_icons.h"
 #include <QMouseEvent>
 #include <QFocusEvent>
 #include <QKeyEvent>
 #include <QApplication>
-
-QIcon DatePickerField::createCalendarSvgIcon(const QColor& color) {
-    return GuiIcons::createCalendarIcon(color);
-}
+#include <QSignalBlocker>
+#include <QStyle>
 
 DatePickerField::DatePickerField(QWidget* parent)
-    : QLineEdit(parent), m_date(QDate::currentDate()) {
-    init();
-    setDate(QDate::currentDate());
-}
+    : DatePickerField(QDate::currentDate(), parent) {}
 
 DatePickerField::DatePickerField(const QDate& initialDate, QWidget* parent)
-    : QLineEdit(parent), m_date(initialDate.isValid() ? initialDate : QDate::currentDate()) {
-    init();
-    setDate(m_date);
-}
-
-void DatePickerField::init() {
+    : QLineEdit(parent) {
     setPlaceholderText("dd/MM/yyyy");
     setMinimumHeight(40);
     setCursor(Qt::PointingHandCursor);
 
-    m_calendarAction = addAction(createCalendarSvgIcon(QColor("#1A6BEB")), QLineEdit::TrailingPosition);
+    m_calendarAction = addAction(GuiIcons::createCalendarIcon(QColor("#1A6BEB")), QLineEdit::TrailingPosition);
     m_calendarAction->setToolTip(QString::fromUtf8("Mở hộp thoại Chọn ngày"));
     connect(m_calendarAction, &QAction::triggered, this, &DatePickerField::openCalendarDialog);
-    connect(this, &QLineEdit::textChanged, this, &DatePickerField::onUserTextChanged);
+    connect(this, &QLineEdit::textChanged, this, [this]() { readInput(false); });
 
-    updateAppearance();
+    setDate(initialDate.isValid() ? initialDate : QDate::currentDate());
 }
 
 void DatePickerField::setDate(const QDate& d) {
-    m_date = d;
-    m_hasError = false;
-    setToolTip("");
-
-    m_blockSignals = true;
-    setText(m_date.isValid() ? m_date.toString("dd/MM/yyyy") : "");
-    m_blockSignals = false;
-
-    updateAppearance();
-    emit dateChanged(m_date);
+    {
+        QSignalBlocker blocker(this);
+        setText(d.toString("dd/MM/yyyy"));
+    }
+    applyDate(d, false);
 }
 
 void DatePickerField::clearDate() {
-    m_date = QDate();
-    m_hasError = false;
-    setToolTip("");
-
-    m_blockSignals = true;
-    clear();
-    m_blockSignals = false;
-
-    updateAppearance();
-    emit dateChanged(m_date);
-}
-
-QString DatePickerField::toIsoString() const {
-    return m_date.isValid() ? m_date.toString("yyyy-MM-dd") : "";
-}
-
-void DatePickerField::setIsoString(const QString& iso) {
-    setDate(QDate::fromString(iso, "yyyy-MM-dd"));
+    setDate(QDate());
 }
 
 void DatePickerField::openCalendarDialog() {
@@ -90,33 +57,12 @@ void DatePickerField::openCalendarDialog() {
 
 void DatePickerField::mousePressEvent(QMouseEvent* event) {
     QLineEdit::mousePressEvent(event);
-    if (!isEnabled() || isReadOnly()) return;
     openCalendarDialog();
 }
 
 void DatePickerField::focusOutEvent(QFocusEvent* event) {
     QLineEdit::focusOutEvent(event);
-    QString t = text().trimmed();
-    if (t.isEmpty()) {
-        m_hasError = false;
-        m_date = QDate();
-        setToolTip("");
-    } else {
-        QDate d = QDate::fromString(t, "dd/MM/yyyy");
-        if (d.isValid()) {
-            m_hasError = false;
-            m_date = d;
-            setToolTip("");
-            m_blockSignals = true;
-            setText(m_date.toString("dd/MM/yyyy"));
-            m_blockSignals = false;
-            emit dateChanged(m_date);
-        } else {
-            m_hasError = true;
-            setToolTip(QString::fromUtf8("Ngày không hợp lệ (định dạng dd/MM/yyyy)"));
-        }
-    }
-    updateAppearance();
+    readInput(true);
 }
 
 void DatePickerField::handleDigitInput(QKeyEvent* event) {
@@ -170,79 +116,37 @@ void DatePickerField::keyPressEvent(QKeyEvent* event) {
 
 void DatePickerField::changeEvent(QEvent* event) {
     QLineEdit::changeEvent(event);
-    if (event->type() == QEvent::EnabledChange) {
-        updateAppearance();
-    }
+    if (event->type() == QEvent::EnabledChange) updateIcon();
 }
 
-void DatePickerField::onUserTextChanged(const QString& text) {
-    if (m_blockSignals) return;
-
-    QString clean = text.trimmed();
-    if (clean.isEmpty()) {
-        m_hasError = false;
-        m_date = QDate();
-        setToolTip("");
-        updateAppearance();
-        emit dateChanged(m_date);
-        return;
-    }
-
-    if (clean.length() == 10) {
-        QDate d = QDate::fromString(clean, "dd/MM/yyyy");
-        if (d.isValid()) {
-            m_hasError = false;
-            m_date = d;
-            setToolTip("");
-            updateAppearance();
-            emit dateChanged(m_date);
-        } else {
-            m_hasError = true;
-            setToolTip(QString::fromUtf8("Ngày không hợp lệ (không tồn tại trong lịch)"));
-            updateAppearance();
-        }
-    } else {
-        m_hasError = false;
-        updateAppearance();
-    }
+void DatePickerField::readInput(bool finished) {
+    const QString input = text().trimmed();
+    const QDate date = QDate::fromString(input, "dd/MM/yyyy");
+    // Không giữ ngày cũ khi đang gõ dở hoặc nhập sai.
+    bool invalid = !input.isEmpty() && !date.isValid() && (finished || input.size() >= 10);
+    if (finished && date.isValid()) setDate(date);
+    else applyDate(date, invalid);
 }
 
-void DatePickerField::updateAppearance() {
-    if (!isEnabled()) {
-        setStyleSheet(
-            "DatePickerField { background-color: #F8FAFD; color: #94A3B8; border: 1px solid #CBD5E1; "
-            "border-radius: 9px; min-height: 40px; padding: 0 34px 0 12px; font-size: 13px; font-weight: 500; }"
-        );
+void DatePickerField::applyDate(const QDate& date, bool hasError) {
+    if (m_hasError != hasError) {
+        m_hasError = hasError;
+        setToolTip(hasError ? "Ngày không hợp lệ. Hãy nhập theo dạng dd/MM/yyyy." : "");
+        setProperty("invalid", hasError);
+        style()->unpolish(this);
+        style()->polish(this);
         updateIcon();
-        return;
     }
-
-    if (m_hasError) {
-        setStyleSheet(
-            "DatePickerField { background-color: #FFF5F5; color: #EF4444; border: 1.5px solid #EF4444; "
-            "border-radius: 9px; min-height: 40px; padding: 0 34px 0 12px; font-size: 13px; font-weight: 600; } "
-            "DatePickerField:focus { border: 1.5px solid #DC2626; }"
-        );
-        updateIcon();
-        return;
-    }
-
-    setStyleSheet(
-        "DatePickerField { background-color: #FFFFFF; color: #102748; border: 1px solid #D7E4F4; "
-        "border-radius: 9px; min-height: 40px; padding: 0 34px 0 12px; font-size: 13px; font-weight: 500; } "
-        "DatePickerField:focus { border: 1.5px solid #1A6BEB; }"
-    );
-    updateIcon();
+    if (m_date == date) return;
+    m_date = date;
+    emit dateChanged(m_date);
 }
 
 void DatePickerField::updateIcon() {
     if (!m_calendarAction) return;
-    if (!isEnabled()) {
-        m_calendarAction->setIcon(createCalendarSvgIcon(QColor("#CBD5E1")));
-    } else if (m_hasError) {
-        m_calendarAction->setIcon(createCalendarSvgIcon(QColor("#EF4444")));
-    } else {
-        m_calendarAction->setIcon(createCalendarSvgIcon(QColor("#1A6BEB")));
-    }
+    QColor color("#1A6BEB");
+    if (!isEnabled()) color = QColor("#CBD5E1");
+    else if (m_hasError) color = QColor("#EF4444");
+    m_calendarAction->setIcon(GuiIcons::createCalendarIcon(color));
 }
 

@@ -1,4 +1,4 @@
-#include "gui_icons_wallet.h"
+#include "gui_icons.h"
 #include <QPainter>
 #include <QPainterPath>
 #include <QFont>
@@ -113,25 +113,22 @@ QPixmap createChevronCircle(int size) {
     return pix;
 }
 
-QPixmap createWalletCardIcon(const QString& walletName, int walletType, int size) {
+QPixmap createWalletCardIcon(const QString& kind, int size) {
     QPixmap pix(size, size);
     pix.fill(Qt::transparent);
     QPainter p(&pix);
     p.setRenderHint(QPainter::Antialiasing);
 
-    QString lower = walletName.toLower();
     QColor bg("#EBF3FE");
     QColor fg("#1E6FFF");
-    bool isPhone = false;
 
-    if (lower.contains("momo") || walletType == 3) {
+    if (kind == "ewallet") {
         bg = QColor("#F0E3FF");
         fg = QColor("#8E3FD8");
-        isPhone = true;
-    } else if (lower.contains("tiền mặt") || walletType == 1) {
+    } else if (kind == "cash") {
         bg = QColor("#E4F8EE");
         fg = QColor("#0E8F4F");
-    } else if (lower.contains("tp") || lower.contains("tpbank") || lower.contains("tp bank")) {
+    } else if (kind == "tpbank") {
         bg = QColor("#FFF0D6");
         fg = QColor("#FF9F1A");
     }
@@ -142,7 +139,7 @@ QPixmap createWalletCardIcon(const QString& walletName, int walletType, int size
     p.setPen(QPen(fg, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
 
-    if (isPhone) {
+    if (kind == "ewallet") {
         p.drawRoundedRect(size / 2 - 7, 8, 14, size - 16, 3, 3);
         p.drawLine(size / 2 - 3, size - 11, size / 2 + 3, size - 11);
     } else {
@@ -157,23 +154,22 @@ QPixmap createWalletCardIcon(const QString& walletName, int walletType, int size
     return pix;
 }
 
-QPixmap createWalletBadgeIcon(const QString& walletName, int walletType, int size) {
+QPixmap createWalletBadgeIcon(const QString& walletName, WalletType type, int size) {
     QPixmap pix(size, size);
     pix.fill(Qt::transparent);
     QPainter p(&pix);
     p.setRenderHint(QPainter::Antialiasing);
 
-    QString lower = walletName.toLower();
     QColor bg("#EEF2F6");
     QColor fg("#4A5568");
 
-    if (lower.contains("momo")) {
+    if (type == WalletType::EWALLET) {
         bg = QColor("#F0E3FF");
         fg = QColor("#8E3FD8");
-    } else if (lower.contains("techcombank") || lower.contains("ngân hàng") || walletType == 1) {
+    } else if (type == WalletType::BANK) {
         bg = QColor("#EAE8FE");
         fg = QColor("#5B47FB");
-    } else if (lower.contains("tiền mặt") || walletType == 0) {
+    } else if (type == WalletType::CASH) {
         bg = QColor("#E4F8EE");
         fg = QColor("#0E8F4F");
     }
@@ -182,7 +178,7 @@ QPixmap createWalletBadgeIcon(const QString& walletName, int walletType, int siz
     p.setBrush(bg);
     p.drawRoundedRect(0, 0, size, size, 6, 6);
 
-    if (lower.contains("momo")) {
+    if (type == WalletType::EWALLET && walletName.contains("momo", Qt::CaseInsensitive)) {
         QFont f = p.font();
         f.setPixelSize(8);
         f.setBold(true);
@@ -192,7 +188,10 @@ QPixmap createWalletBadgeIcon(const QString& walletName, int walletType, int siz
     } else {
         p.setPen(QPen(fg, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.setBrush(Qt::NoBrush);
-        if (lower.contains("tiền mặt") || walletType == 0) {
+        if (type == WalletType::EWALLET) {
+            p.drawRoundedRect(7, 4, size - 14, size - 8, 2, 2);
+            p.drawLine(11, size - 7, size - 11, size - 7);
+        } else if (type == WalletType::CASH) {
             p.drawRoundedRect(4, 7, size - 8, size - 14, 2, 2);
             p.drawEllipse(size / 2 - 2, size / 2 - 2, 4, 4);
         } else {
@@ -226,4 +225,3 @@ QPixmap createStatisticsHeaderIcon(int size) {
 }
 
 } // namespace GuiIcons
-

@@ -2,7 +2,7 @@
 
 #include <QDialog>
 #include <string>
-#include "../../core/model/wallet.h"
+#include "model/wallet.h"
 
 class MoneyManager;
 

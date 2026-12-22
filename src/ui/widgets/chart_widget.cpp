@@ -1,5 +1,5 @@
 #include "chart_widget.h"
-#include "../gui_helpers.h"
+#include "gui_helpers.h"
 #include <QPainter>
 #include <QMouseEvent>
 #include <QToolTip>
@@ -18,8 +18,8 @@ void ChartWidget::setData(const MonthStat inStats[6]) {
 long long ChartWidget::findMaxAmount() const {
     long long maximum = 1;
     for (int i = 0; i < 6; ++i) {
-        maximum = std::max(maximum, stats[i].totalIncome);
-        maximum = std::max(maximum, stats[i].totalExpense);
+        maximum = std::max(maximum, stats[i].totals.income);
+        maximum = std::max(maximum, stats[i].totals.expense);
     }
     return maximum;
 }
@@ -49,8 +49,8 @@ void ChartWidget::drawColumns(QPainter& painter, const QRect& plot, long long ma
     for (int i = 0; i < 6; ++i) {
         int left = plot.left() + i * groupWidth;
         int x = left + (groupWidth - barWidth * 2 - 3) / 2;
-        drawBar(painter, plot, x, barWidth, stats[i].totalIncome, maximum, QColor("#0E8F4F"));
-        drawBar(painter, plot, x + barWidth + 3, barWidth, stats[i].totalExpense, maximum, QColor("#E0173D"));
+        drawBar(painter, plot, x, barWidth, stats[i].totals.income, maximum, QColor("#0E8F4F"));
+        drawBar(painter, plot, x + barWidth + 3, barWidth, stats[i].totals.expense, maximum, QColor("#E0173D"));
         painter.setPen(QColor("#5B6B8C"));
         QString label = QString("%1/%2").arg(stats[i].month).arg(stats[i].year % 100, 2, 10, QChar('0'));
         painter.drawText(QRect(left, plot.bottom() + 6, groupWidth, 24), Qt::AlignCenter, label);
@@ -137,8 +137,8 @@ void ChartWidget::mouseMoveEvent(QMouseEvent* event) {
         QString tip = QString("Tháng %1/%2\n• Thu: %3\n• Chi: %4")
             .arg(stats[idx].month)
             .arg(stats[idx].year)
-            .arg(UiHelper::formatMoneyVND(stats[idx].totalIncome))
-            .arg(UiHelper::formatMoneyVND(stats[idx].totalExpense));
+            .arg(UiHelper::formatMoneyVND(stats[idx].totals.income))
+            .arg(UiHelper::formatMoneyVND(stats[idx].totals.expense));
         QToolTip::showText(event->globalPosition().toPoint(), tip, this);
     }
 }

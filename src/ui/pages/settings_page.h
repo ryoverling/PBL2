@@ -5,6 +5,7 @@
 
 class MoneyManager;
 class MainWindow;
+class QLineEdit;
 class QLabel;
 
 namespace Ui {
@@ -16,7 +17,7 @@ class SettingsPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit SettingsPage(MoneyManager& mm, const std::string& userDir, const std::string& baseDir, MainWindow* mainWin, QWidget *parent = nullptr);
+    explicit SettingsPage(MoneyManager& mm, const std::string& baseDir, MainWindow& mainWin);
     ~SettingsPage();
 
     void refreshData();
@@ -31,9 +32,10 @@ private:
     Ui::SettingsPage *ui;
     MoneyManager& moneyManager;
     std::string baseDataDirectory;
-    MainWindow* mainWindow;
+    MainWindow& mainWindow;
     QLabel* lblPasswordError = nullptr;
     void setupCards();
     void setupPasswordForm();
+    bool showInputError(QLineEdit* input, const QString& message);
     bool validatePasswords();
 };

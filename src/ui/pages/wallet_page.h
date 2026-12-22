@@ -2,7 +2,6 @@
 
 #include <QWidget>
 #include <QList>
-#include <string>
 
 class MoneyManager;
 class MainWindow;
@@ -19,7 +18,7 @@ class WalletPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit WalletPage(MoneyManager& mm, const std::string& dataDir, MainWindow* mainWin = nullptr, QWidget *parent = nullptr);
+    explicit WalletPage(MoneyManager& mm, MainWindow& mainWin);
     ~WalletPage();
 
     void refreshData();
@@ -35,8 +34,7 @@ private slots:
 private:
     Ui::WalletPage *ui;
     MoneyManager& moneyManager;
-    std::string dataDirectory;
-    MainWindow* mainWindow;
+    MainWindow& mainWindow;
     QList<WalletCard*> cards;
     AddWalletCard* addCard = nullptr;
     int selectedWalletId = -1;
@@ -47,7 +45,5 @@ private:
     void populateCards();
     void addWalletCard(const Wallet& wallet);
     void reflowCards();
-    int getSelectedWalletId() const;
     void updateSelection();
-    void saveAndRefresh();
 };

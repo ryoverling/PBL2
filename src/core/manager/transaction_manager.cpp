@@ -1,8 +1,7 @@
 #include "transaction_manager.h"
-#include "../utils/utils.h"
+#include "utils.h"
 #include <vector>
 #include <algorithm>
-#include <cctype>
 
 void TransactionManager::applyToWallet(const Transaction* tx, Wallet* wallet, bool isReverse) {
     if (!tx || !wallet) return;
@@ -13,8 +12,6 @@ void TransactionManager::applyToWallet(const Transaction* tx, Wallet* wallet, bo
 }
 
 TransactionManager::~TransactionManager() {
-    // Gọi clear() để giải phóng toàn bộ các đối tượng Transaction cấp phát động trên heap
-    // trước khi đối tượng quản lý bị hủy, đảm bảo không rò rỉ bộ nhớ (memory leak).
     clear();
 }
 
@@ -38,25 +35,34 @@ long long TransactionManager::getWalletInitialBalance(int walletId, long long cu
     return currentBalance - sumSigned;
 }
 
-// So sánh thứ tự thời gian hai giao dịch theo chuẩn:
-// 1. Ngày tăng dần
-// 2. Cùng ngày: Khoản Thu trước Khoản Chi (tiền vào trước tiền ra)
-// 3. Cùng ngày và cùng loại: theo ID tăng dần
+// Cùng ngày, tính thu trước chi. Cùng loại thì xét ID tăng dần.
 static bool compareTxChronological(const Transaction* a, const Transaction* b) {
-    if (!a || !b) return false;
-    if (a->getDate() < b->getDate()) return true;
-    if (b->getDate() < a->getDate()) return false;
-    bool aInc = (a->getType() == TransactionType::INCOME);
-    bool bInc = (b->getType() == TransactionType::INCOME);
-    if (aInc != bInc) return aInc;
+    if (a->getDate() != b->getDate()) return a->getDate() < b->getDate();
+    if (a->getType() != b->getType()) return a->getType() == TransactionType::INCOME;
     return a->getId() < b->getId();
+}
+
+static void setNegativeWalletError(BalanceValidationResult& res, const Wallet& wallet) {
+    res.isValid = false;
+    res.errorCode = ValidationErrorCode::WALLET_ALREADY_NEGATIVE;
+    res.errorMessage = "Ví " + wallet.getName() + " đang âm " + formatMoney(-wallet.getBalance()) +
+                       " đ. Hãy thêm khoản thu hoặc chỉnh số dư ban đầu trước khi chi.";
+}
+
+static void setTimelineError(BalanceValidationResult& res) {
+    res.isValid = false;
+    res.errorCode = ValidationErrorCode::WOULD_GO_NEGATIVE_ON_DATE;
+    res.errorMessage = "Thao tác này làm ví " + res.walletName + " âm " +
+                       formatMoney(res.shortfall) + " đ vào ngày " + res.violationDate.toString() + ".";
 }
 
 BalanceValidationResult TransactionManager::validateWalletTimeline(
     int walletId,
     long long initialBalance,
     const LinkedList<Transaction*>& simulatedTxList,
-    const std::string& walletName) const {
+    const std::string& walletName,
+    const Transaction* removed,
+    const Transaction* added) const {
 
     BalanceValidationResult res;
     res.walletName = walletName;
@@ -68,38 +74,51 @@ BalanceValidationResult TransactionManager::validateWalletTimeline(
         return res;
     }
 
-    std::vector<Transaction*> sorted;
-    for (const Node<Transaction*>* cur = simulatedTxList.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data && cur->data->getWalletId() == walletId) {
-            sorted.push_back(cur->data);
-        }
+    // Chỉ sắp xếp các con trỏ tạm, giữ nguyên thứ tự và dữ liệu trong danh sách gốc.
+    std::vector<const Transaction*> sorted;
+    sorted.reserve(simulatedTxList.getSize());
+    for (auto* cur = simulatedTxList.getHead(); cur; cur = cur->next) {
+        const Transaction* tx = cur->data;
+        if (!tx) continue;
+        // Khi sửa, thay giao dịch cũ tại chỗ. Khi xóa, added là nullptr.
+        if (removed && tx->getWalletId() == walletId && tx->getId() == removed->getId()) tx = added;
+        if (tx && tx->getWalletId() == walletId) sorted.push_back(tx);
     }
-
+    if (!removed && added && added->getWalletId() == walletId) sorted.push_back(added);
     std::sort(sorted.begin(), sorted.end(), compareTxChronological);
 
-    long long runningBalance = initialBalance;
+    long long balance = initialBalance;
     for (const Transaction* tx : sorted) {
-        if (!tx) continue;
-        long long balanceBefore = runningBalance;
-        runningBalance += tx->getSignedAmount();
-        if (runningBalance < 0) {
-            res.isValid = false;
-            res.errorCode = ValidationErrorCode::WOULD_GO_NEGATIVE_ON_DATE;
+        const long long before = balance;
+        balance += tx->getSignedAmount();
+        if (balance < 0) {
             res.violationDate = tx->getDate();
-            res.shortfall = -runningBalance;
+            res.shortfall = -balance;
             res.requiredAmount = tx->getAmount();
-            res.availableBalance = balanceBefore;
-            res.walletName = walletName;
-            res.errorMessage = "Thao tác này làm ví " + walletName +
-                               " âm " + formatMoney(res.shortfall) + " đ vào ngày " +
-                               tx->getDate().toString() + ".";
+            res.availableBalance = before;
+            setTimelineError(res);
             return res;
         }
     }
+    res.availableBalance = balance;
+    return res;
+}
 
-    res.isValid = true;
-    res.errorCode = ValidationErrorCode::NONE;
-    res.availableBalance = runningBalance;
+BalanceValidationResult TransactionManager::validateChange(
+    const Wallet& wallet, const Transaction* removed, const Transaction* added) const {
+    const long long initial = getWalletInitialBalance(wallet.getId(), wallet.getBalance());
+    auto res = validateWalletTimeline(wallet.getId(), initial, transactions, wallet.getName(), removed, added);
+    if (res.isValid || !added) return res;
+
+    // Phân biệt thiếu ngay ngày nhập với thiếu ở một ngày khác trong lịch sử.
+    res.requiredAmount = added->getAmount();
+    if (res.violationDate == added->getDate()) {
+        res.errorCode = ValidationErrorCode::INSUFFICIENT_FUNDS;
+        res.errorMessage = "Số dư ví " + res.walletName + " không đủ: hiện có " +
+                           formatMoney(res.availableBalance) + " đ, cần " +
+                           formatMoney(res.requiredAmount) + " đ, thiếu " +
+                           formatMoney(res.shortfall) + " đ.";
+    }
     return res;
 }
 
@@ -126,59 +145,25 @@ BalanceValidationResult TransactionManager::validateAdd(const Transaction* tx, c
         return res;
     }
 
-    if (tx->getType() == TransactionType::INCOME) {
-        // Cho phép thêm thu nhập vào bất kỳ ví nào (kể cả ví đang âm để bù âm)
-        res.isValid = true;
-        res.errorCode = ValidationErrorCode::NONE;
-        return res;
-    }
-
-    // Nếu ví đang âm mà cố chi thêm: chặn ngay với WALLET_ALREADY_NEGATIVE
+    // Luôn cho phép thêm thu để bù số dư âm.
+    if (tx->getType() == TransactionType::INCOME) return res;
     if (wallet->getBalance() < 0) {
-        res.isValid = false;
-        res.errorCode = ValidationErrorCode::WALLET_ALREADY_NEGATIVE;
-        res.shortfall = -wallet->getBalance() + tx->getAmount();
-        res.errorMessage = "Ví " + wallet->getName() + " đang âm " + formatMoney(-wallet->getBalance()) +
-                           " đ. Hãy thêm khoản thu hoặc chỉnh số dư ban đầu trước khi chi.";
+        setNegativeWalletError(res, *wallet);
+        res.shortfall = tx->getAmount() - wallet->getBalance();
         return res;
     }
 
-    // Khoản Chi: Mô phỏng lịch sử
-    long long initBal = getWalletInitialBalance(wallet->getId(), wallet->getBalance());
-    LinkedList<Transaction*> simList;
-    for (const Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data && cur->data->getWalletId() == wallet->getId()) {
-            simList.pushBack(cur->data);
-        }
-    }
-    simList.pushBack(const_cast<Transaction*>(tx));
-    BalanceValidationResult simRes = validateWalletTimeline(wallet->getId(), initBal, simList, wallet->getName());
-    if (!simRes.isValid) {
-        simRes.walletName = wallet->getName();
-        simRes.requiredAmount = tx->getAmount();
-        if (simRes.violationDate == tx->getDate()) {
-            simRes.errorCode = ValidationErrorCode::INSUFFICIENT_FUNDS;
-            simRes.errorMessage = "Số dư ví " + wallet->getName() + " không đủ: hiện có " +
-                                  formatMoney(simRes.availableBalance) + " đ, cần " +
-                                  formatMoney(tx->getAmount()) + " đ, thiếu " +
-                                  formatMoney(simRes.shortfall) + " đ.";
-        } else {
-            simRes.errorCode = ValidationErrorCode::WOULD_GO_NEGATIVE_ON_DATE;
-            simRes.errorMessage = "Thao tác này làm ví " + wallet->getName() + " âm " +
-                                  formatMoney(simRes.shortfall) + " đ vào ngày " +
-                                  simRes.violationDate.toString() + ".";
-        }
-    }
-    return simRes;
+    res = validateChange(*wallet, nullptr, tx);
+    // Giữ mã lỗi theo ngày của thao tác thêm nếu số dư ban đầu đã âm.
+    if (!res.isValid && res.errorCode == ValidationErrorCode::NONE) setTimelineError(res);
+    return res;
 }
 
 BalanceValidationResult TransactionManager::validateUpdate(int id, long long newAmount, const Date& newDate,
-                                                           int newWalletId, const Wallet* oldWallet, const Wallet* newWallet,
-                                                           const Category* newCategory) const {
+                                                           int newWalletId, const Wallet* oldWallet, const Wallet* newWallet) const {
     BalanceValidationResult res;
-    // [BƯỚC 1] Kiểm tra tính hợp lệ của dữ liệu đầu vào
     const Transaction* oldTx = findById(id);
-    if (!oldTx || !oldWallet || !newWallet || !newCategory) {
+    if (!oldTx || !oldWallet || !newWallet) {
         res.isValid = false;
         res.errorMessage = "Dữ liệu sửa giao dịch không hợp lệ.";
         return res;
@@ -195,111 +180,30 @@ BalanceValidationResult TransactionManager::validateUpdate(int id, long long new
         return res;
     }
 
-    // [BƯỚC 2] Kiểm tra ràng buộc khi ví đang có số dư âm
-    if (oldWallet->getId() == newWalletId && oldWallet->getBalance() < 0) {
-        if (oldTx->getType() == TransactionType::EXPENSE && newAmount > oldTx->getAmount()) {
-            res.isValid = false;
-            res.errorCode = ValidationErrorCode::WALLET_ALREADY_NEGATIVE;
-            res.errorMessage = "Ví " + oldWallet->getName() + " đang âm " +
-                               formatMoney(-oldWallet->getBalance()) +
-                               " đ. Hãy thêm khoản thu hoặc chỉnh số dư ban đầu trước khi chi.";
-            return res;
-        }
-        if (oldTx->getType() == TransactionType::INCOME && newAmount < oldTx->getAmount()) {
-            res.isValid = false;
-            res.errorCode = ValidationErrorCode::WALLET_ALREADY_NEGATIVE;
-            res.errorMessage = "Ví " + oldWallet->getName() + " đang âm " +
-                               formatMoney(-oldWallet->getBalance()) +
-                               " đ. Hãy thêm khoản thu hoặc chỉnh số dư ban đầu trước khi chi.";
-            return res;
-        }
+    const bool isIncome = oldTx->getType() == TransactionType::INCOME;
+    const bool decreasesBalance = isIncome ? newAmount < oldTx->getAmount()
+                                           : newAmount > oldTx->getAmount();
+    if (oldWallet->getId() == newWalletId && oldWallet->getBalance() < 0 && decreasesBalance) {
+        setNegativeWalletError(res, *oldWallet);
+        return res;
     }
 
-    // [BƯỚC 3] Tạo đối tượng giao dịch giả định để mô phỏng
-    Expense tempExpense(id, newAmount, newDate, "", newWalletId, newCategory->getId());
-    Income tempIncome(id, newAmount, newDate, "", newWalletId, newCategory->getId());
-    Transaction* tempTx = (oldTx->getType() == TransactionType::INCOME)
-                        ? static_cast<Transaction*>(&tempIncome)
-                        : static_cast<Transaction*>(&tempExpense);
-
-    if (oldWallet->getId() == newWallet->getId()) {
-        // [BƯỚC 4A] Trường hợp 1: Sửa giao dịch trên cùng một ví
-        long long initBal = getWalletInitialBalance(oldWallet->getId(), oldWallet->getBalance());
-        LinkedList<Transaction*> simList;
-        for (const Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-            if (cur->data && cur->data->getWalletId() == oldWallet->getId()) {
-                if (cur->data->getId() == id) {
-                    simList.pushBack(tempTx);
-                } else {
-                    simList.pushBack(cur->data);
-                }
-            }
-        }
-        BalanceValidationResult simRes = validateWalletTimeline(oldWallet->getId(), initBal, simList, oldWallet->getName());
-        if (!simRes.isValid) {
-            simRes.walletName = oldWallet->getName();
-            simRes.requiredAmount = newAmount;
-            if (simRes.violationDate == newDate) {
-                simRes.errorCode = ValidationErrorCode::INSUFFICIENT_FUNDS;
-                simRes.errorMessage = "Số dư ví " + oldWallet->getName() + " không đủ: hiện có " +
-                                      formatMoney(simRes.availableBalance) + " đ, cần " +
-                                      formatMoney(newAmount) + " đ, thiếu " +
-                                      formatMoney(simRes.shortfall) + " đ.";
-            }
-        }
-        return simRes;
-    } else {
-        // [BƯỚC 4B] Trường hợp 2: Sửa giao dịch và đổi sang ví khác
-        if (newWallet->getBalance() < 0 && tempTx->getType() == TransactionType::EXPENSE) {
-            res.isValid = false;
-            res.errorCode = ValidationErrorCode::WALLET_ALREADY_NEGATIVE;
-            res.errorMessage = "Ví " + newWallet->getName() + " đang âm " +
-                               formatMoney(-newWallet->getBalance()) +
-                               " đ. Hãy thêm khoản thu hoặc chỉnh số dư ban đầu trước khi chi.";
-            return res;
-        }
-
-        // 1. Kiểm tra ví cũ khi bỏ oldTx:
-        if (oldTx->getType() == TransactionType::INCOME) {
-            long long initBalOld = getWalletInitialBalance(oldWallet->getId(), oldWallet->getBalance());
-            LinkedList<Transaction*> simOld;
-            for (const Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-                if (cur->data && cur->data->getWalletId() == oldWallet->getId() && cur->data->getId() != id) {
-                    simOld.pushBack(cur->data);
-                }
-            }
-            res = validateWalletTimeline(oldWallet->getId(), initBalOld, simOld, oldWallet->getName());
-            if (!res.isValid) return res;
-        }
-        // 2. Kiểm tra ví mới khi nhận tempTx:
-        if (tempTx->getType() == TransactionType::EXPENSE) {
-            long long initBalNew = getWalletInitialBalance(newWallet->getId(), newWallet->getBalance());
-            LinkedList<Transaction*> simNew;
-            for (const Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-                if (cur->data && cur->data->getWalletId() == newWallet->getId()) {
-                    simNew.pushBack(cur->data);
-                }
-            }
-            simNew.pushBack(tempTx);
-            res = validateWalletTimeline(newWallet->getId(), initBalNew, simNew, newWallet->getName());
-            if (!res.isValid) {
-                res.walletName = newWallet->getName();
-                res.requiredAmount = newAmount;
-                if (res.violationDate == newDate) {
-                    res.errorCode = ValidationErrorCode::INSUFFICIENT_FUNDS;
-                    res.errorMessage = "Số dư ví " + newWallet->getName() + " không đủ: hiện có " +
-                                          formatMoney(res.availableBalance) + " đ, cần " +
-                                          formatMoney(newAmount) + " đ, thiếu " +
-                                          formatMoney(res.shortfall) + " đ.";
-                }
-                return res;
-            }
-        }
+    // Khi chuyển ví, chỉ ví mất khoản thu hoặc nhận khoản chi có thể bị âm thêm.
+    const bool sameWallet = oldWallet->getId() == newWallet->getId();
+    if (!sameWallet && isIncome) return validateChange(*oldWallet, oldTx, nullptr);
+    if (!sameWallet && newWallet->getBalance() < 0) {
+        setNegativeWalletError(res, *newWallet);
+        return res;
     }
 
-    res.isValid = true;
-    res.errorCode = ValidationErrorCode::NONE;
-    return res;
+    // Giao dịch tạm chỉ tồn tại trong lúc kiểm tra, chưa thay đổi số dư thật.
+    if (isIncome) {
+        Income updated(id, newAmount, newDate, "", newWalletId, oldTx->getCategoryId());
+        return validateChange(*oldWallet, oldTx, &updated);
+    }
+    Expense updated(id, newAmount, newDate, "", newWalletId, oldTx->getCategoryId());
+    if (sameWallet) return validateChange(*oldWallet, oldTx, &updated);
+    return validateChange(*newWallet, nullptr, &updated);
 }
 
 BalanceValidationResult TransactionManager::validateDelete(int id, const Wallet* wallet) const {
@@ -310,65 +214,37 @@ BalanceValidationResult TransactionManager::validateDelete(int id, const Wallet*
         res.errorMessage = "Không tìm thấy giao dịch hoặc ví để xóa.";
         return res;
     }
-    // Xóa khoản chi là cộng lại tiền cho ví, làm tăng số dư (kể cả ví đang âm giúp giảm âm)
+    // Xóa khoản chi hoàn tiền vào ví nên không cần kiểm tra lại lịch sử.
     if (tx->getType() == TransactionType::EXPENSE) {
-        res.isValid = true;
-        res.errorCode = ValidationErrorCode::NONE;
         res.availableBalance = wallet->getBalance();
         return res;
     }
-    // Nếu ví đang âm mà xóa khoản thu -> làm âm thêm -> CHẶN
     if (wallet->getBalance() < 0) {
-        res.isValid = false;
-        res.errorCode = ValidationErrorCode::WALLET_ALREADY_NEGATIVE;
-        res.errorMessage = "Ví " + wallet->getName() + " đang âm " +
-                           formatMoney(-wallet->getBalance()) +
-                           " đ. Hãy thêm khoản thu hoặc chỉnh số dư ban đầu trước khi chi.";
+        setNegativeWalletError(res, *wallet);
         return res;
     }
-    // Xóa khoản thu: trừ tiền khỏi ví, phải kiểm tra các mốc sau ngày đó
-    long long initBal = getWalletInitialBalance(wallet->getId(), wallet->getBalance());
-    LinkedList<Transaction*> simList;
-    for (const Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data && cur->data->getWalletId() == wallet->getId() && cur->data->getId() != id) {
-            simList.pushBack(cur->data);
-        }
-    }
-    res = validateWalletTimeline(wallet->getId(), initBal, simList, wallet->getName());
-    if (!res.isValid) {
-        res.errorCode = ValidationErrorCode::WOULD_GO_NEGATIVE_ON_DATE;
-        res.errorMessage = "Thao tác này làm ví " + wallet->getName() +
-                           " âm " + formatMoney(res.shortfall) + " đ vào ngày " +
-                           res.violationDate.toString() + ".";
-    }
+
+    res = validateChange(*wallet, tx, nullptr);
+    if (!res.isValid && res.errorCode == ValidationErrorCode::NONE) setTimelineError(res);
     return res;
+}
+
+static bool matchesCategory(const Transaction& tx, const Category& category) {
+    const bool isIncome = tx.getType() == TransactionType::INCOME;
+    return isIncome == (category.getType() == CategoryType::INCOME);
 }
 
 bool TransactionManager::addTransaction(Transaction* tx, Wallet* wallet, const Category* category) {
     if (!tx || !wallet || !category) return false;
-    if (tx->getAmount() <= 0) return false;
-    if (!tx->getDate().isValid()) return false;
     if (wallet->getId() != tx->getWalletId()) return false;
     if (category->getId() != tx->getCategoryId()) return false;
 
-    // Kiểm tra loại giao dịch phải khớp với loại của danh mục
-    bool isIncomeTx = (tx->getType() == TransactionType::INCOME);
-    bool isIncomeCat = (category->getType() == CategoryType::INCOME);
-    if (isIncomeTx != isIncomeCat) return false;
-
-    // KIỂM TRA BẤT BIẾN NGHIỆP VỤ: SỐ DƯ VÍ LUÔN >= 0 TRÊN MỌI MỐC LỊCH SỬ
-    BalanceValidationResult valRes = validateAdd(tx, wallet);
-    if (!valRes.isValid) return false;
+    if (!matchesCategory(*tx, *category)) return false;
+    if (!validateAdd(tx, wallet).isValid) return false;
 
     // Cập nhật số dư ví
     applyToWallet(tx, wallet, false);
 
-    transactions.pushBack(tx);
-    return true;
-}
-
-bool TransactionManager::addLoadedTransaction(Transaction* tx) {
-    if (!tx) return false;
     transactions.pushBack(tx);
     return true;
 }
@@ -388,21 +264,14 @@ void TransactionManager::applyUpdatedFields(Transaction* tx, long long amount, c
 bool TransactionManager::updateTransaction(int id, long long newAmount, const Date& newDate,
                                            const std::string& newNote, int newWalletId, int newCategoryId,
                                            Wallet* oldWallet, Wallet* newWallet, const Category* newCategory) {
-    if (newAmount <= 0 || !newDate.isValid()) return false;
     if (!oldWallet || !newWallet || !newCategory) return false;
     if (newWallet->getId() != newWalletId || newCategory->getId() != newCategoryId) return false;
 
     Transaction* tx = findById(id);
     if (!tx || tx->getWalletId() != oldWallet->getId()) return false;
 
-    // Kiểm tra loại giao dịch khớp loại danh mục mới
-    bool isIncomeTx = (tx->getType() == TransactionType::INCOME);
-    bool isIncomeCat = (newCategory->getType() == CategoryType::INCOME);
-    if (isIncomeTx != isIncomeCat) return false;
-
-    // KIỂM TRA BẤT BIẾN NGHIỆP VỤ: SỐ DƯ VÍ LUÔN >= 0 TRÊN MỌI MỐC LỊCH SỬ
-    BalanceValidationResult valRes = validateUpdate(id, newAmount, newDate, newWalletId, oldWallet, newWallet, newCategory);
-    if (!valRes.isValid) return false;
+    if (!matchesCategory(*tx, *newCategory)) return false;
+    if (!validateUpdate(id, newAmount, newDate, newWalletId, oldWallet, newWallet).isValid) return false;
 
     applyUpdatedFields(tx, newAmount, newDate, newNote, newWalletId, newCategoryId,
                        oldWallet, newWallet);
@@ -414,80 +283,33 @@ bool TransactionManager::deleteTransaction(int id, Wallet* wallet) {
     if (!tx) return false;
     if (!wallet || wallet->getId() != tx->getWalletId()) return false;
 
-    // KIỂM TRA BẤT BIẾN NGHIỆP VỤ: SỐ DƯ VÍ LUÔN >= 0 TRÊN MỌI MỐC LỊCH SỬ
-    BalanceValidationResult valRes = validateDelete(id, wallet);
-    if (!valRes.isValid) return false;
+    if (!validateDelete(id, wallet).isValid) return false;
 
-    // 1. Đảo ngược số dư ví đúng chiều (Xóa Chi -> cộng lại; Xóa Thu -> trừ đi)
+    // removeIf chỉ xóa nút. TransactionManager sở hữu đối tượng giao dịch.
+    if (!transactions.removeIf([tx](const Transaction* item) { return item == tx; })) return false;
     applyToWallet(tx, wallet, true);
-
-    // 2. Xóa khỏi danh sách và giải phóng vùng nhớ bằng vòng lặp tường minh
-    std::vector<Transaction*> kept;
-    bool found = false;
-    for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-        if (!found && cur->data && cur->data->getId() == id) {
-            delete cur->data;
-            found = true;
-        } else {
-            kept.push_back(cur->data);
-        }
-    }
-    if (!found) return false;
-
-    transactions.clear();
-    for (Transaction* item : kept) {
-        transactions.pushBack(item);
-    }
+    delete tx;
     return true;
 }
 
 Transaction* TransactionManager::findById(int id) {
-    for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data && cur->data->getId() == id) {
-            return cur->data;
-        }
-    }
-    return nullptr;
+    auto* found = transactions.findIf([id](const Transaction* tx) { return tx && tx->getId() == id; });
+    return found ? *found : nullptr;
 }
 
 const Transaction* TransactionManager::findById(int id) const {
-    for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data && cur->data->getId() == id) {
-            return cur->data;
-        }
-    }
-    return nullptr;
+    auto* found = transactions.findIf([id](const Transaction* tx) { return tx && tx->getId() == id; });
+    return found ? *found : nullptr;
 }
 
 bool TransactionManager::isWalletUsed(int walletId) const {
-    for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-        if (cur->data && cur->data->getWalletId() == walletId) {
-            return true;
-        }
-    }
-    return false;
-}
-
-size_t TransactionManager::getCount() const {
-    return transactions.getSize();
-}
-
-// Ghi chú về Unicode: std::tolower của C++ chuẩn chỉ hỗ trợ ký tự ASCII (a-z).
-// Với tiếng Việt có dấu, tầng Core hỗ trợ tìm kiếm khớp chính xác hoặc ASCII không dấu;
-// tầng Giao diện (Qt) sẽ sử dụng QString::contains(..., Qt::CaseInsensitive) để tìm kiếm
-// không phân biệt hoa thường toàn diện cho 100% tiếng Việt có dấu.
-static bool containsIgnoreCase(const std::string& source, const std::string& target) {
-    if (target.empty()) return true;
-    if (source.size() < target.size()) return false;
-    std::string sLower = source;
-    std::string tLower = target;
-    for (char& c : sLower) c = std::tolower(static_cast<unsigned char>(c));
-    for (char& c : tLower) c = std::tolower(static_cast<unsigned char>(c));
-    return sLower.find(tLower) != std::string::npos;
+    return transactions.findIf([walletId](const Transaction* tx) {
+        return tx && tx->getWalletId() == walletId;
+    }) != nullptr;
 }
 
 static bool matchesFilter(const Transaction* tx, const Date& fromDate, const Date& toDate,
-                          int walletId, int categoryId, int type, const std::string& keyword) {
+                          int walletId, int categoryId, int type) {
     if (!tx) return false;
     if (fromDate.isValid() && tx->getDate() < fromDate) return false;
     if (toDate.isValid() && toDate < tx->getDate()) return false;
@@ -495,12 +317,7 @@ static bool matchesFilter(const Transaction* tx, const Date& fromDate, const Dat
     if (categoryId > 0 && tx->getCategoryId() != categoryId) return false;
     if (type == 1 && tx->getType() != TransactionType::INCOME) return false;
     if (type == 2 && tx->getType() != TransactionType::EXPENSE) return false;
-    return keyword.empty() || containsIgnoreCase(tx->getNote(), keyword);
-}
-
-// Bộ so sánh tách riêng để thấy rõ chiều sắp xếp khi học Selection Sort.
-static bool ngayTangDan(Transaction* a, Transaction* b) {
-    return a && b && a->getDate() < b->getDate();
+    return true;
 }
 
 static bool ngayGiamDan(Transaction* a, Transaction* b) {
@@ -508,32 +325,19 @@ static bool ngayGiamDan(Transaction* a, Transaction* b) {
 }
 
 void TransactionManager::filterTransactions(LinkedList<Transaction*>& outResult,
-                                            const Date& fromDate,
-                                            const Date& toDate,
-                                            int walletId,
-                                            int categoryId,
-                                            int type,
-                                            const std::string& keyword) const {
+                                            const Date& fromDate, const Date& toDate,
+                                            int walletId, int categoryId, int type) const {
     outResult.clear();
     for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
         Transaction* tx = cur->data;
-        if (!matchesFilter(tx, fromDate, toDate, walletId, categoryId, type, keyword)) continue;
+        if (!matchesFilter(tx, fromDate, toDate, walletId, categoryId, type)) continue;
         outResult.pushBack(tx);
     }
-}
-
-void TransactionManager::sortTransactionsByDate(bool ascending) {
-    sortByDate(transactions, ascending);
-}
-
-void TransactionManager::sortByDate(LinkedList<Transaction*>& list, bool ascending) {
-    list.selectionSort(ascending ? ngayTangDan : ngayGiamDan);
+    outResult.selectionSort(ngayGiamDan);
 }
 
 void TransactionManager::clear() {
-    // Danh sách liên kết transactions lưu trữ các con trỏ thô Transaction* (đa hình Income/Expense).
-    // Vì LinkedList::clear() chỉ giải phóng các Node<T>, nên ta PHẢI duyệt qua từng node và
-    // gọi 'delete cur->data' để giải phóng vùng nhớ heap của từng đối tượng trước khi làm rỗng danh sách.
+    // LinkedList chỉ giải phóng các nút, cần xóa từng giao dịch trước.
     for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
         delete cur->data;
     }

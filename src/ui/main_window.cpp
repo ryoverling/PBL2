@@ -1,8 +1,8 @@
 #include "main_window.h"
 #include "ui_main_window.h"
 #include "gui_helpers.h"
-#include "gui_icons_nav.h"
-#include "../core/app/money_manager.h"
+#include "icons/gui_icons.h"
+#include "manager/money_manager.h"
 #include "pages/dashboard_page.h"
 #include "pages/transaction_page.h"
 #include "pages/wallet_page.h"
@@ -18,17 +18,14 @@ MainWindow::MainWindow(MoneyManager& mm, const std::string& userDir, const std::
     ui->setupUi(this);
     UiHelper::setupWindowTheme(this);
 
-    // Thiet lap Logo App va kich thuoc icon nav
     ui->lblAppLogo->setPixmap(GuiIcons::createAppLogoIcon(32).pixmap(32, 32));
-    QSize navIconSize(22, 22);
-    ui->btnNavDashboard->setIconSize(navIconSize);
-    ui->btnNavTransactions->setIconSize(navIconSize);
-    ui->btnNavWallets->setIconSize(navIconSize);
-    ui->btnNavStats->setIconSize(navIconSize);
-    ui->btnNavSettings->setIconSize(navIconSize);
+    for (auto* button : {ui->btnNavDashboard, ui->btnNavTransactions, ui->btnNavWallets,
+                         ui->btnNavStats, ui->btnNavSettings}) {
+        button->setIconSize(QSize(22, 22));
+    }
 
     setupPages();
-    updateNavButtons(0);
+    selectPage(0);
 }
 
 MainWindow::~MainWindow() {
@@ -36,11 +33,11 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::setupPages() {
-    pageDashboard = new DashboardPage(moneyManager, userDirectory, this, this);
-    pageTransactions = new TransactionPage(moneyManager, userDirectory, this, this);
-    pageWallets = new WalletPage(moneyManager, userDirectory, this, this);
+    pageDashboard = new DashboardPage(moneyManager, userDirectory, *this);
+    pageTransactions = new TransactionPage(moneyManager, *this);
+    pageWallets = new WalletPage(moneyManager, *this);
     pageStatistics = new StatisticsPage(moneyManager, this);
-    pageSettings = new SettingsPage(moneyManager, userDirectory, baseDataDirectory, this, this);
+    pageSettings = new SettingsPage(moneyManager, baseDataDirectory, *this);
 
     ui->stackedWidget->addWidget(pageDashboard);
     ui->stackedWidget->addWidget(pageTransactions);
@@ -49,7 +46,8 @@ void MainWindow::setupPages() {
     ui->stackedWidget->addWidget(pageSettings);
 }
 
-void MainWindow::updateNavButtons(int activeIndex) {
+void MainWindow::selectPage(int activeIndex) {
+    ui->stackedWidget->setCurrentIndex(activeIndex);
     QColor activeColor("#1E6FFF");
     QColor inactiveColor("#5B6B8C");
 
@@ -70,40 +68,26 @@ void MainWindow::updateNavButtons(int activeIndex) {
 }
 
 void MainWindow::on_btnNavDashboard_clicked() {
-    ui->stackedWidget->setCurrentIndex(0);
-    updateNavButtons(0);
+    selectPage(0);
     pageDashboard->refreshData();
 }
 
 void MainWindow::on_btnNavTransactions_clicked() {
-    ui->stackedWidget->setCurrentIndex(1);
-    updateNavButtons(1);
-    pageTransactions->refreshData();
+    showTransactions();
 }
 
 void MainWindow::on_btnNavWallets_clicked() {
-    ui->stackedWidget->setCurrentIndex(2);
-    updateNavButtons(2);
+    selectPage(2);
     pageWallets->refreshData();
 }
 
 void MainWindow::on_btnNavStats_clicked() {
-    ui->stackedWidget->setCurrentIndex(3);
-    updateNavButtons(3);
+    selectPage(3);
     pageStatistics->refreshData();
 }
 
 void MainWindow::on_btnNavSettings_clicked() {
-    ui->stackedWidget->setCurrentIndex(4);
-    updateNavButtons(4);
-}
-
-void MainWindow::navigateToPage(int index) {
-    if (index == 0) on_btnNavDashboard_clicked();
-    else if (index == 1) on_btnNavTransactions_clicked();
-    else if (index == 2) on_btnNavWallets_clicked();
-    else if (index == 3) on_btnNavStats_clicked();
-    else if (index == 4) on_btnNavSettings_clicked();
+    selectPage(4);
 }
 
 void MainWindow::refreshAllPages() {
@@ -113,20 +97,21 @@ void MainWindow::refreshAllPages() {
     pageStatistics->refreshData();
 }
 
+void MainWindow::saveAndRefresh(const QString& message) {
+    bool saved = moneyManager.saveAll(userDirectory);
+    refreshAllPages();
+    if (saved) UiHelper::showInfo(this, message);
+    else UiHelper::showError(this, "Không lưu được dữ liệu.");
+}
+
 void MainWindow::showTransactions() {
-    ui->stackedWidget->setCurrentIndex(1);
-    updateNavButtons(1);
-    if (pageTransactions) {
-        pageTransactions->refreshData();
-    }
+    selectPage(1);
+    pageTransactions->refreshData();
 }
 
 void MainWindow::showTransactionsWithDate(const Date& date) {
-    ui->stackedWidget->setCurrentIndex(1);
-    updateNavButtons(1);
-    if (pageTransactions) {
-        pageTransactions->filterByDate(QDate(date.year, date.month, date.day));
-    }
+    selectPage(1);
+    pageTransactions->filterByDate(QDate(date.year, date.month, date.day));
 }
 
 bool MainWindow::isLoggedOut() const {

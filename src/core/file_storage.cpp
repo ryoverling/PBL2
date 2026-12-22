@@ -1,5 +1,5 @@
 #include "file_storage.h"
-#include "../model/transaction.h"
+#include "model/transaction.h"
 #include <fstream>
 #include <filesystem>
 #include <mutex>
@@ -9,35 +9,22 @@ namespace {
 
 std::mutex g_fileStorageMutex;
 
-// Tạo thư mục cha nếu chưa tồn tại
-void ensureParentDir(const std::string& filePath) {
-    try {
-        std::filesystem::path p(filePath);
-        if (p.has_parent_path()) {
-            std::filesystem::create_directories(p.parent_path());
-        }
-    } catch (...) {}
-}
-
-// Ghi tệp an toàn qua file tạm (.tmp) rồi đổi tên (rename) để giảm thiểu rủi ro tệp bị hỏng dở dang.
-// Lưu ý: Trên Windows, rename sau remove chưa đảm bảo tính nguyên tử (atomic) tuyệt đối ở mức filesystem.
+// Chỉ thay file cũ sau khi đã ghi xong file tạm.
 bool commitAtomicFile(const std::string& targetPath, const std::string& content) {
-    ensureParentDir(targetPath);
-    std::string tmpPath = targetPath + ".tmp";
+    std::error_code error;
+    auto parent = std::filesystem::path(targetPath).parent_path();
+    if (!parent.empty()) std::filesystem::create_directories(parent, error);
+    if (error) return false;
+    const std::string tmpPath = targetPath + ".tmp";
     {
         std::ofstream file(tmpPath, std::ios::binary);
         if (!file.is_open()) return false;
         file.write(content.data(), content.size());
-        file.flush();
+        file.close();
         if (!file.good()) return false;
     }
-    std::error_code ec;
-    std::filesystem::rename(tmpPath, targetPath, ec);
-    if (ec) {
-        std::filesystem::remove(targetPath, ec);
-        std::filesystem::rename(tmpPath, targetPath, ec);
-    }
-    return !ec;
+    std::filesystem::rename(tmpPath, targetPath, error);
+    return !error;
 }
 
 void clearOwnedTransactions(LinkedList<Transaction*>& transactions) {
@@ -47,11 +34,32 @@ void clearOwnedTransactions(LinkedList<Transaction*>& transactions) {
     transactions.clear();
 }
 
+struct RecordFields {
+    static constexpr int MaxFields = 7;
+    std::string values[MaxFields];
+    int count = 0;
+
+    const std::string& operator[](int index) const { return values[index]; }
+};
+
+RecordFields tachTruong(const std::string& line) {
+    RecordFields result;
+    size_t start = 0;
+    while (result.count < RecordFields::MaxFields) {
+        size_t end = line.find('|', start);
+        result.values[result.count++] = line.substr(start, end - start);
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return result;
+}
+
 Transaction* parseTransaction(const RecordFields& fields) {
     int type = std::stoi(fields[0]);
     int id = std::stoi(fields[1]);
     long long amount = std::stoll(fields[2]);
     Date date = Date::fromString(fields[3]);
+    if (!date.isValid()) return nullptr;
     std::string note = fields[4];
     int walletId = std::stoi(fields[5]);
     int categoryId = std::stoi(fields[6]);
@@ -68,42 +76,7 @@ std::string safeTransactionNote(const std::string& note) {
 
 } // anonymous namespace
 
-// Tách đúng số trường mà định dạng file sử dụng, giữ cả trường rỗng.
-RecordFields tachTruong(const std::string& line, char delim) {
-    RecordFields result;
-    size_t start = 0;
-    while (result.count < RecordFields::MaxFields) {
-        size_t end = line.find(delim, start);
-        result.values[result.count++] = line.substr(start, end == std::string::npos ? end : end - start);
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-    return result;
-}
-
-// 1. Đọc và Ghi thông tin User
-bool FileStorage::loadUser(const std::string& path, User& user) {
-    std::lock_guard<std::mutex> lock(g_fileStorageMutex);
-    std::ifstream file(path);
-    if (!file.is_open()) return false;
-    std::string line;
-    if (std::getline(file, line)) {
-        RecordFields fields = tachTruong(line);
-        if (fields.size() >= 3) {
-            user = User(fields[0], fields[1], fields[2]);
-            return true;
-        }
-    }
-    return false;
-}
-
-bool FileStorage::saveUser(const std::string& path, const User& user) {
-    std::lock_guard<std::mutex> lock(g_fileStorageMutex);
-    std::ostringstream ss;
-    ss << user.getUsername() << "|" << user.getPassword() << "|" << user.getName() << "\n";
-    return commitAtomicFile(path, ss.str());
-}
-
+// Danh sách tài khoản trong users.dat
 bool FileStorage::loadUsers(const std::string& path, LinkedList<User>& users) {
     std::lock_guard<std::mutex> lock(g_fileStorageMutex);
     std::ifstream file(path);
@@ -113,11 +86,10 @@ bool FileStorage::loadUsers(const std::string& path, LinkedList<User>& users) {
     while (std::getline(file, line)) {
         if (line.empty() || line[0] == '#') continue;
         RecordFields fields = tachTruong(line);
-        if (fields.size() >= 3) {
-            users.pushBack(User(fields[0], fields[1], fields[2]));
-        }
+        if (fields.count < 3) return false;
+        users.pushBack(User(fields[0], fields[1], fields[2]));
     }
-    return true;
+    return !file.bad();
 }
 
 bool FileStorage::saveUsers(const std::string& path, const LinkedList<User>& users) {
@@ -129,7 +101,7 @@ bool FileStorage::saveUsers(const std::string& path, const LinkedList<User>& use
     return commitAtomicFile(path, ss.str());
 }
 
-// 2. Đọc và Ghi danh sách Ví
+// Ví
 bool FileStorage::loadWallets(const std::string& path, LinkedList<Wallet>& wallets) {
     std::lock_guard<std::mutex> lock(g_fileStorageMutex);
     std::ifstream file(path);
@@ -139,16 +111,16 @@ bool FileStorage::loadWallets(const std::string& path, LinkedList<Wallet>& walle
     while (std::getline(file, line)) {
         if (line.empty() || line[0] == '#') continue;
         RecordFields fields = tachTruong(line);
-        if (fields.size() < 4) continue;
+        if (fields.count < 4) return false;
         try {
             int id = std::stoi(fields[0]);
             std::string name = fields[1];
             WalletType type = walletTypeFromInt(std::stoi(fields[2]));
             long long balance = std::stoll(fields[3]);
             wallets.pushBack(Wallet(id, name, type, balance));
-        } catch (...) { continue; }
+        } catch (...) { return false; }
     }
-    return true;
+    return !file.bad();
 }
 
 bool FileStorage::saveWallets(const std::string& path, const LinkedList<Wallet>& wallets) {
@@ -162,7 +134,7 @@ bool FileStorage::saveWallets(const std::string& path, const LinkedList<Wallet>&
     return commitAtomicFile(path, ss.str());
 }
 
-// 3. Đọc và Ghi danh sách Danh mục
+// Danh mục
 bool FileStorage::loadCategories(const std::string& path, LinkedList<Category>& categories) {
     std::lock_guard<std::mutex> lock(g_fileStorageMutex);
     std::ifstream file(path);
@@ -172,15 +144,15 @@ bool FileStorage::loadCategories(const std::string& path, LinkedList<Category>& 
     while (std::getline(file, line)) {
         if (line.empty() || line[0] == '#') continue;
         RecordFields fields = tachTruong(line);
-        if (fields.size() < 3) continue;
+        if (fields.count < 3) return false;
         try {
             int id = std::stoi(fields[0]);
             std::string name = fields[1];
             CategoryType type = categoryTypeFromInt(std::stoi(fields[2]));
             categories.pushBack(Category(id, name, type));
-        } catch (...) { continue; }
+        } catch (...) { return false; }
     }
-    return true;
+    return !file.bad();
 }
 
 bool FileStorage::saveCategories(const std::string& path, const LinkedList<Category>& categories) {
@@ -194,7 +166,7 @@ bool FileStorage::saveCategories(const std::string& path, const LinkedList<Categ
     return commitAtomicFile(path, ss.str());
 }
 
-// 4. Đọc và Ghi danh sách Giao dịch
+// Giao dịch
 bool FileStorage::loadTransactions(const std::string& path, LinkedList<Transaction*>& transactions) {
     std::lock_guard<std::mutex> lock(g_fileStorageMutex);
     std::ifstream file(path);
@@ -204,11 +176,14 @@ bool FileStorage::loadTransactions(const std::string& path, LinkedList<Transacti
     while (std::getline(file, line)) {
         if (line.empty() || line[0] == '#') continue;
         RecordFields fields = tachTruong(line);
-        if (fields.size() < 7) continue;
-        try { if (Transaction* tx = parseTransaction(fields)) transactions.pushBack(tx); }
-        catch (...) { continue; }
+        if (fields.count < 7) return false;
+        try {
+            Transaction* tx = parseTransaction(fields);
+            if (!tx) return false;
+            transactions.pushBack(tx);
+        } catch (...) { return false; }
     }
-    return true;
+    return !file.bad();
 }
 
 bool FileStorage::saveTransactions(const std::string& path, const LinkedList<Transaction*>& transactions) {
@@ -218,7 +193,6 @@ bool FileStorage::saveTransactions(const std::string& path, const LinkedList<Tra
         Transaction* tx = cur->data;
         if (!tx) continue;
         int typeVal = (tx->getType() == TransactionType::INCOME) ? 1 : 2;
-        // Thay the ky tu '|' trong ghi chu bang '/' de tranh hong dinh dang file
         std::string safeNote = safeTransactionNote(tx->getNote());
         ss << typeVal << "|" << tx->getId() << "|"
            << tx->getAmount() << "|"
@@ -228,4 +202,46 @@ bool FileStorage::saveTransactions(const std::string& path, const LinkedList<Tra
            << tx->getCategoryId() << "\n";
     }
     return commitAtomicFile(path, ss.str());
+}
+
+bool FileStorage::loadPlan(const std::string& userDir, BudgetPlan& plan) {
+    plan = BudgetPlan();
+    if (userDir.empty()) return false;
+    std::lock_guard<std::mutex> lock(g_fileStorageMutex);
+    std::ifstream file(userDir + "/plan.dat");
+    if (!file.is_open()) return false;
+
+    std::string line;
+    while (std::getline(file, line)) {
+        if (line.empty()) continue;
+        std::stringstream ss(line);
+        std::string type;
+        if (!std::getline(ss, type, '|')) continue;
+
+        if (type == "budget") {
+            std::string amountStr;
+            if (std::getline(ss, amountStr)) {
+                try { plan.monthlyBudget = std::stoll(amountStr); } catch (...) {}
+            }
+        } else if (type == "goal") {
+            std::string curStr, tarStr;
+            std::getline(ss, plan.goalName, '|');
+            std::getline(ss, curStr, '|');
+            std::getline(ss, tarStr, '|');
+            std::getline(ss, plan.targetDate);
+            try { plan.currentSaved = std::stoll(curStr); } catch (...) {}
+            try { plan.targetAmount = std::stoll(tarStr); } catch (...) {}
+        }
+    }
+    return true;
+}
+
+bool FileStorage::savePlan(const std::string& userDir, const BudgetPlan& plan) {
+    if (userDir.empty()) return false;
+    std::lock_guard<std::mutex> lock(g_fileStorageMutex);
+    std::ostringstream data;
+    data << "budget|" << plan.monthlyBudget << "\n";
+    data << "goal|" << plan.goalName << "|" << plan.currentSaved << "|"
+         << plan.targetAmount << "|" << plan.targetDate << "\n";
+    return commitAtomicFile(userDir + "/plan.dat", data.str());
 }

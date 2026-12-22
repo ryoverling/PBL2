@@ -1,4 +1,4 @@
-#include "gui_icons_nav.h"
+#include "gui_icons.h"
 #include <QPainter>
 
 namespace GuiIcons {
@@ -333,4 +333,3 @@ QPixmap createEyeActionIcon(bool slash, int size, const QColor& color) {
 }
 
 } // namespace GuiIcons
-

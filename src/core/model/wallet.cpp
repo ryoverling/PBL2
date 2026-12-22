@@ -1,14 +1,5 @@
 #include "wallet.h"
 
-std::string walletTypeToString(WalletType type) {
-    switch (type) {
-        case WalletType::CASH: return "Tiền mặt";
-        case WalletType::BANK: return "Ngân hàng";
-        case WalletType::EWALLET: return "Ví điện tử";
-        default: return "Khác";
-    }
-}
-
 WalletType walletTypeFromInt(int typeVal) {
     switch (typeVal) {
         case 1: return WalletType::CASH;
@@ -17,8 +8,6 @@ WalletType walletTypeFromInt(int typeVal) {
         default: return WalletType::OTHER;
     }
 }
-
-Wallet::Wallet() : id(0), name(""), type(WalletType::CASH), balance(0) {}
 
 Wallet::Wallet(int id, std::string name, WalletType type, long long balance)
     : id(id), name(name), type(type), balance(balance) {}

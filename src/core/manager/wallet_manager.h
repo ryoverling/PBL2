@@ -1,8 +1,8 @@
 #pragma once
 
 #include <string>
-#include "../model/wallet.h"
-#include "../structure/linked_list.h"
+#include "model/wallet.h"
+#include "linked_list.h"
 
 // Quản lý danh sách Ví tiền (độc lập, không phụ thuộc Manager khác)
 class WalletManager {
@@ -19,7 +19,7 @@ public:
     bool hasWalletName(const std::string& name, int excludeId = 0) const;
 
     // Thêm ví mới: tên không rỗng, không trùng tên, số dư ban đầu >= 0
-    bool addWallet(const std::string& name, WalletType type, long long initialBalance, int* outId = nullptr);
+    bool addWallet(const std::string& name, WalletType type, long long initialBalance);
 
     // Sửa tên và loại ví
     bool updateWallet(int id, const std::string& newName, WalletType newType);
@@ -33,9 +33,6 @@ public:
 
     // Tính tổng số dư tất cả các ví
     long long getTotalBalance() const;
-
-    // Lấy số lượng ví
-    size_t getCount() const;
 
     // Xóa toàn bộ danh sách ví
     void clear();

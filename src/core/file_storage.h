@@ -1,31 +1,16 @@
 #pragma once
 
 #include <string>
-#include "../structure/linked_list.h"
-#include "../model/user.h"
-#include "../model/wallet.h"
-#include "../model/category.h"
-#include "../model/transaction.h"
+#include "linked_list.h"
+#include "model/user.h"
+#include "model/wallet.h"
+#include "model/category.h"
+#include "model/transaction.h"
+#include "model/budget_plan.h"
 
-// Cấu trúc phân tách các trường trong 1 dòng dữ liệu (tối đa 7 trường)
-struct RecordFields {
-    static constexpr int MaxFields = 7;
-    std::string values[MaxFields];
-    int count = 0;
-
-    int size() const { return count; }
-    const std::string& operator[](int index) const { return values[index]; }
-};
-
-RecordFields tachTruong(const std::string& line, char delim = '|');
-
-// Lớp đọc và ghi 4 tệp dữ liệu .dat bằng ifstream / ofstream cơ bản
+// Đọc và ghi dữ liệu văn bản .dat của ứng dụng.
 class FileStorage {
 public:
-    // Đọc / Ghi thông tin tài khoản người dùng
-    static bool loadUser(const std::string& path, User& user);
-    static bool saveUser(const std::string& path, const User& user);
-
     // Đọc / Ghi danh sách toàn bộ tài khoản người dùng (users.dat)
     static bool loadUsers(const std::string& path, LinkedList<User>& users);
     static bool saveUsers(const std::string& path, const LinkedList<User>& users);
@@ -41,4 +26,8 @@ public:
     // Đọc / Ghi danh sách Giao dịch (phân loại Income/Expense bằng if/else)
     static bool loadTransactions(const std::string& path, LinkedList<Transaction*>& transactions);
     static bool saveTransactions(const std::string& path, const LinkedList<Transaction*>& transactions);
+
+    // Đọc / Ghi plan.dat trong thư mục của tài khoản.
+    static bool loadPlan(const std::string& userDir, BudgetPlan& plan);
+    static bool savePlan(const std::string& userDir, const BudgetPlan& plan);
 };

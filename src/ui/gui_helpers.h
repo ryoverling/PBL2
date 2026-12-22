@@ -5,7 +5,8 @@
 #include <QWidget>
 #include <QIcon>
 #include <QPixmap>
-#include "../core/utils/utils.h"
+#include "utils.h"
+#include "model/wallet.h"
 #include <initializer_list>
 
 struct BalanceValidationResult;
@@ -50,14 +51,10 @@ namespace UiHelper {
     void applyCardShadows(const std::initializer_list<QWidget*>& targets, int blurRadius = 14, int offsetY = 2, qreal opacity = 0.08);
 
     // Bảng màu chuẩn hệ thống MoneyManager
-    QColor colorPrimary();    // #1E6FFF
-    QColor colorNavy();       // #0B2A6B
     QColor colorIncome();     // #0E8F4F
     QColor colorExpense();    // #E0173D
-    QColor colorIncomeBg();   // #EAFBF3 (nền nhạt thu nhập)
-    QColor colorExpenseBg();  // #FFF0F3 (nền nhạt chi tiêu)
 
     // Biểu tượng chuỗi danh mục và ví tiền
     QString getCategoryIcon(const QString& categoryName);
-    QString getWalletIcon(const QString& walletName, int walletType = 0);
+    QString getWalletIcon(WalletType type);
 }

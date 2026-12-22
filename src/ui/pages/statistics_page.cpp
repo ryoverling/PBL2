@@ -1,11 +1,9 @@
 #include "statistics_page.h"
 #include "ui_statistics_page.h"
-#include "../widgets/date_picker_popup.h"
-#include "../widgets/donut_widget.h"
-#include "../gui_helpers.h"
-#include "../gui_icons_kpi.h"
-#include "../gui_icons_wallet.h"
-#include "../../core/app/money_manager.h"
+#include "widgets/donut_widget.h"
+#include "gui_helpers.h"
+#include "icons/gui_icons.h"
+#include "manager/money_manager.h"
 #include <QStyle>
 #include <cmath>
 
@@ -46,22 +44,10 @@ StatisticsPage::~StatisticsPage() { delete ui; }
 int StatisticsPage::selectedMonth() const { return ui->monthPicker->month(); }
 int StatisticsPage::selectedYear() const { return ui->monthPicker->year(); }
 
-void StatisticsPage::setInitialPeriod(int month, int year) {
-    if (initialPeriodSet) return;
-    initialPeriodSet = true;
-    ui->monthPicker->setMonthYear(month, year);
-    refreshData();
-}
-
-void StatisticsPage::updateCards() {
-    int month = selectedMonth();
-    int year = selectedYear();
-    long long income = 0, expense = 0;
-    moneyManager.getMonthlyTotals(month, year, income, expense);
-    ui->lblTotalIncome->setText(UiHelper::formatMoneyVND(income));
-    ui->lblTotalExpense->setText(UiHelper::formatMoneyVND(expense));
-
-    long long net = moneyManager.getMonthlyDifference(month, year);
+void StatisticsPage::updateCards(const TransactionTotals& totals) {
+    ui->lblTotalIncome->setText(UiHelper::formatMoneyVND(totals.income));
+    ui->lblTotalExpense->setText(UiHelper::formatMoneyVND(totals.expense));
+    const long long net = totals.income - totals.expense;
     ui->lblNetTotal->setText(UiHelper::formatMoneyVND(net));
 
     QString state = "zero";
@@ -71,7 +57,6 @@ void StatisticsPage::updateCards() {
         state = "negative";
     }
     ui->cardNet->setProperty("netState", state);
-    ui->lblNetTotal->setProperty("netState", state);
 
     ui->cardNet->style()->unpolish(ui->cardNet);
     ui->cardNet->style()->polish(ui->cardNet);
@@ -79,25 +64,23 @@ void StatisticsPage::updateCards() {
     ui->lblNetTotal->style()->polish(ui->lblNetTotal);
 }
 
-void StatisticsPage::updateChart() {
+void StatisticsPage::refreshData() {
     MonthStat stats[6];
     moneyManager.get6MonthsStats(selectedMonth(), selectedYear(), stats);
     ui->chartWidget->setData(stats);
-}
 
-void StatisticsPage::refreshData() {
-    updateCards();
-    updateChart();
-    updateCategories();
-    updateComparison();
+    const TransactionTotals& current = stats[5].totals;
+    updateCards(current);
+    updateCategories(current.expense);
+    updateComparison(current.expense, stats[4].totals.expense);
 }
 
 void StatisticsPage::on_monthPicker_monthYearChanged(int, int) {
     refreshData();
 }
 
-void StatisticsPage::updateComparison() {
-    ExpenseComparison comparison = moneyManager.compareExpenseWithPreviousMonth(selectedMonth(), selectedYear());
+void StatisticsPage::updateComparison(long long expense, long long previousExpense) {
+    ExpenseComparison comparison = StatUtils::compareExpenses(expense, previousExpense);
     QString text = "Chưa có dữ liệu tháng trước";
     if (comparison.canCompare && comparison.diffAmount == 0) text = "Không đổi";
     else if (comparison.canCompare) {
@@ -137,11 +120,9 @@ void StatisticsPage::addCategoryRow(int index) {
     ui->tblCategories->setItem(row, 2, pctItem);
 }
 
-void StatisticsPage::updateCategories() {
+void StatisticsPage::updateCategories(long long expense) {
     LinkedList<CategoryExpense> categories;
     moneyManager.getExpenseByCategory(selectedMonth(), selectedYear(), categories);
-    long long income = 0, expense = 0;
-    moneyManager.getMonthlyTotals(selectedMonth(), selectedYear(), income, expense);
     ui->donutWidget->setData(categories, expense);
 
     ui->tblCategories->setRowCount(0);

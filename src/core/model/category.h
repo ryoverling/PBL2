@@ -18,14 +18,9 @@ private:
     CategoryType type;
 
 public:
-    Category();
     Category(int id, std::string name, CategoryType type);
 
     int getId() const;
     std::string getName() const;
     CategoryType getType() const;
-
-    void setName(const std::string& name);
-    void setType(CategoryType type);
-
 };

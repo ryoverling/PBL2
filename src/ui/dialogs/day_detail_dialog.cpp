@@ -8,38 +8,6 @@
 #include <QLabel>
 #include <QHBoxLayout>
 
-void DayDetailDialog::setupKpiBadges() {
-    UiHelper::applyCardShadows({ui->cardIncome, ui->cardExpense, ui->cardNet});
-
-    QLabel* badgeInc = new QLabel(ui->cardIncome);
-    badgeInc->setPixmap(GuiIcons::createKpiBadge("income", 28));
-    ui->incomeLayout->insertWidget(0, badgeInc, 0, Qt::AlignRight);
-
-    QLabel* badgeExp = new QLabel(ui->cardExpense);
-    badgeExp->setPixmap(GuiIcons::createKpiBadge("expense", 28));
-    ui->expenseLayout->insertWidget(0, badgeExp, 0, Qt::AlignRight);
-
-    QLabel* badgeNet = new QLabel(ui->cardNet);
-    badgeNet->setPixmap(GuiIcons::createScaleBadge(28));
-    ui->netLayout->insertWidget(0, badgeNet, 0, Qt::AlignRight);
-}
-
-QWidget* DayDetailDialog::createTypeBadgeWidget(bool isIncome) {
-    QWidget* container = new QWidget(this);
-    container->setObjectName("dayBadgeContainer");
-    QHBoxLayout* layout = new QHBoxLayout(container);
-    layout->setContentsMargins(6, 4, 6, 4);
-    layout->setAlignment(Qt::AlignCenter);
-
-    QLabel* lblBadge = new QLabel(isIncome ? "Thu nhập" : "Chi tiêu", container);
-    lblBadge->setObjectName(isIncome ? "lblDayBadgeIncome" : "lblDayBadgeExpense");
-    lblBadge->setAlignment(Qt::AlignCenter);
-    lblBadge->setFixedHeight(26);
-    lblBadge->setFixedWidth(86);
-    layout->addWidget(lblBadge);
-    return container;
-}
-
 DayDetailDialog::DayDetailDialog(MoneyManager& mm, const Date& date, MainWindow* mainWin, QWidget* parent)
     : QDialog(parent), ui(new Ui::DayDetailDialog), moneyManager(mm), targetDate(date), mainWindow(mainWin) {
     ui->setupUi(this);
@@ -76,6 +44,71 @@ DayDetailDialog::DayDetailDialog(MoneyManager& mm, const Date& date, MainWindow*
 
 DayDetailDialog::~DayDetailDialog() {
     delete ui;
+}
+
+void DayDetailDialog::setupKpiBadges() {
+    UiHelper::applyCardShadows({ui->cardIncome, ui->cardExpense, ui->cardNet});
+
+    QLabel* badgeInc = new QLabel(ui->cardIncome);
+    badgeInc->setPixmap(GuiIcons::createKpiBadge("income", 28));
+    ui->incomeLayout->insertWidget(0, badgeInc, 0, Qt::AlignRight);
+
+    QLabel* badgeExp = new QLabel(ui->cardExpense);
+    badgeExp->setPixmap(GuiIcons::createKpiBadge("expense", 28));
+    ui->expenseLayout->insertWidget(0, badgeExp, 0, Qt::AlignRight);
+
+    QLabel* badgeNet = new QLabel(ui->cardNet);
+    badgeNet->setPixmap(GuiIcons::createScaleBadge(28));
+    ui->netLayout->insertWidget(0, badgeNet, 0, Qt::AlignRight);
+}
+
+// Đầu vào là ngày đã chọn. Lọc giao dịch trong ngày và cộng tổng thu, chi.
+void DayDetailDialog::populateData() {
+    LinkedList<Transaction*> list;
+    moneyManager.getFilteredTransactions(list, targetDate, targetDate);
+
+    TransactionTotals totals;
+    ui->tblDayTransactions->setRowCount(0);
+
+    for (const Node<Transaction*>* cur = list.getHead(); cur; cur = cur->next) {
+        const Transaction* tx = cur->data;
+        if (!tx) continue;
+
+        totals.add(*tx);
+        addDayRow(tx, ui->tblDayTransactions->rowCount());
+    }
+
+    if (list.isEmpty()) {
+        ui->tblDayTransactions->setRowCount(1);
+        ui->tblDayTransactions->setSpan(0, 0, 1, 4);
+        QTableWidgetItem* emptyItem = new QTableWidgetItem("Không có giao dịch nào trong ngày này");
+        emptyItem->setTextAlignment(Qt::AlignCenter);
+        emptyItem->setForeground(QColor("#5B6B8C"));
+        QFont ef = emptyItem->font();
+        ef.setItalic(true);
+        emptyItem->setFont(ef);
+        ui->tblDayTransactions->setItem(0, 0, emptyItem);
+        ui->tblDayTransactions->setRowHeight(0, 60);
+    }
+
+    updateSummaryTotals(totals.income, totals.expense);
+}
+
+// Hiển thị từng dòng và tổng tiền trong ngày.
+QWidget* DayDetailDialog::createTypeBadgeWidget(bool isIncome) {
+    QWidget* container = new QWidget(this);
+    container->setObjectName("dayBadgeContainer");
+    QHBoxLayout* layout = new QHBoxLayout(container);
+    layout->setContentsMargins(6, 4, 6, 4);
+    layout->setAlignment(Qt::AlignCenter);
+
+    QLabel* lblBadge = new QLabel(isIncome ? "Thu nhập" : "Chi tiêu", container);
+    lblBadge->setObjectName(isIncome ? "lblDayBadgeIncome" : "lblDayBadgeExpense");
+    lblBadge->setAlignment(Qt::AlignCenter);
+    lblBadge->setFixedHeight(26);
+    lblBadge->setFixedWidth(86);
+    layout->addWidget(lblBadge);
+    return container;
 }
 
 void DayDetailDialog::addDayRow(const Transaction* tx, int row) {
@@ -126,37 +159,6 @@ void DayDetailDialog::updateSummaryTotals(long long income, long long expense) {
         netColor = "#E0173D";
     }
     ui->lblDayNet->setStyleSheet(QString("color: %1;").arg(netColor));
-}
-
-void DayDetailDialog::populateData() {
-    LinkedList<Transaction*> list;
-    moneyManager.getFilteredTransactions(list, targetDate, targetDate);
-
-    TransactionTotals totals;
-    ui->tblDayTransactions->setRowCount(0);
-
-    for (const Node<Transaction*>* cur = list.getHead(); cur; cur = cur->next) {
-        const Transaction* tx = cur->data;
-        if (!tx) continue;
-
-        totals.add(*tx);
-        addDayRow(tx, ui->tblDayTransactions->rowCount());
-    }
-
-    if (list.isEmpty()) {
-        ui->tblDayTransactions->setRowCount(1);
-        ui->tblDayTransactions->setSpan(0, 0, 1, 4);
-        QTableWidgetItem* emptyItem = new QTableWidgetItem("Không có giao dịch nào trong ngày này");
-        emptyItem->setTextAlignment(Qt::AlignCenter);
-        emptyItem->setForeground(QColor("#5B6B8C"));
-        QFont ef = emptyItem->font();
-        ef.setItalic(true);
-        emptyItem->setFont(ef);
-        ui->tblDayTransactions->setItem(0, 0, emptyItem);
-        ui->tblDayTransactions->setRowHeight(0, 60);
-    }
-
-    updateSummaryTotals(totals.income, totals.expense);
 }
 
 void DayDetailDialog::on_btnClose_clicked() {

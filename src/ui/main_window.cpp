@@ -67,6 +67,7 @@ void MainWindow::selectPage(int activeIndex) {
     ui->btnNavSettings->setIcon(GuiIcons::createSettingsNavIcon(activeIndex == 4 ? activeColor : inactiveColor));
 }
 
+// Nhận thao tác chuyển trang.
 void MainWindow::on_btnNavDashboard_clicked() {
     selectPage(0);
     pageDashboard->refreshData();
@@ -90,20 +91,6 @@ void MainWindow::on_btnNavSettings_clicked() {
     selectPage(4);
 }
 
-void MainWindow::refreshAllPages() {
-    pageDashboard->refreshData();
-    pageTransactions->refreshData();
-    pageWallets->refreshData();
-    pageStatistics->refreshData();
-}
-
-void MainWindow::saveAndRefresh(const QString& message) {
-    bool saved = moneyManager.saveAll(userDirectory);
-    refreshAllPages();
-    if (saved) UiHelper::showInfo(this, message);
-    else UiHelper::showError(this, "Không lưu được dữ liệu.");
-}
-
 void MainWindow::showTransactions() {
     selectPage(1);
     pageTransactions->refreshData();
@@ -112,6 +99,21 @@ void MainWindow::showTransactions() {
 void MainWindow::showTransactionsWithDate(const Date& date) {
     selectPage(1);
     pageTransactions->filterByDate(QDate(date.year, date.month, date.day));
+}
+
+// Lưu thay đổi rồi cập nhật các trang và thông báo kết quả.
+void MainWindow::saveAndRefresh(const QString& message) {
+    bool saved = moneyManager.saveAll(userDirectory);
+    refreshAllPages();
+    if (saved) UiHelper::showInfo(this, message);
+    else UiHelper::showError(this, "Không lưu được dữ liệu.");
+}
+
+void MainWindow::refreshAllPages() {
+    pageDashboard->refreshData();
+    pageTransactions->refreshData();
+    pageWallets->refreshData();
+    pageStatistics->refreshData();
 }
 
 bool MainWindow::isLoggedOut() const {

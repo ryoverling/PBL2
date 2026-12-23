@@ -5,8 +5,7 @@
 #include "model/wallet.h"
 #include "model/category.h"
 #include "linked_list.h"
-
-// Enum mã lỗi chuẩn hóa cho kiểm tra số dư và nghiệp vụ giao dịch
+// Các lỗi có thể gặp khi kiểm tra số dư.
 enum class ValidationErrorCode {
     NONE = 0,
     INSUFFICIENT_FUNDS,
@@ -15,7 +14,7 @@ enum class ValidationErrorCode {
     INVALID_AMOUNT
 };
 
-// Kết quả kiểm tra tính toàn vẹn số dư ví
+// Trả về kết quả kiểm tra để giao diện báo lý do và số tiền còn thiếu.
 struct BalanceValidationResult {
     bool isValid = true;
     ValidationErrorCode errorCode = ValidationErrorCode::NONE;
@@ -27,7 +26,7 @@ struct BalanceValidationResult {
     std::string errorMessage;
 };
 
-// Quản lý danh sách Giao dịch (không phụ thuộc WalletManager hay CategoryManager)
+// Quản lý giao dịch và cập nhật số dư của từng ví.
 class TransactionManager {
 private:
     LinkedList<Transaction*> transactions;
@@ -46,17 +45,22 @@ public:
     TransactionManager() = default;
     ~TransactionManager();
 
-    // Tắt copy constructor và copy assignment
+    // Tránh giải phóng cùng một giao dịch hai lần khi sao chép.
     TransactionManager(const TransactionManager&) = delete;
     TransactionManager& operator=(const TransactionManager&) = delete;
 
-    // Sinh ID tự tăng tiếp theo = max(id) + 1, rỗng thì là 1
-    int getNextId() const;
+    void clear();
 
-    // Tính số dư ban đầu của ví dựa trên số dư hiện tại và toàn bộ lịch sử giao dịch:
+    // Tra cứu giao dịch và kiểm tra ví đang dùng.
+    int getNextId() const;
+    Transaction* findById(int id);
+    const Transaction* findById(int id) const;
+    bool isWalletUsed(int walletId) const;
+
+    // Từ số dư hiện tại, tính lại số dư trước giao dịch đầu tiên.
     long long getWalletInitialBalance(int walletId, long long currentBalance) const;
 
-    // Kiểm tra mô phỏng xem chuỗi giao dịch của một ví có bao giờ rơi vào số dư âm hay không:
+    // Duyệt theo ngày để tìm thời điểm số dư bắt đầu âm.
     BalanceValidationResult validateWalletTimeline(
         int walletId,
         long long initialBalance,
@@ -65,40 +69,26 @@ public:
         const Transaction* removed = nullptr,
         const Transaction* added = nullptr) const;
 
-    // Các hàm kiểm tra nghiệp vụ độc lập:
+    // Kiểm tra trước khi thay đổi dữ liệu.
     BalanceValidationResult validateAdd(const Transaction* tx, const Wallet* wallet) const;
     BalanceValidationResult validateUpdate(int id, long long newAmount, const Date& newDate,
                                            int newWalletId, const Wallet* oldWallet, const Wallet* newWallet) const;
     BalanceValidationResult validateDelete(int id, const Wallet* wallet) const;
 
-    // Thêm giao dịch: kiểm tra hợp lệ, kiểm tra không âm ví, cập nhật số dư, lưu danh sách
+    // Thêm thành công thì TransactionManager chịu trách nhiệm giải phóng giao dịch.
     bool addTransaction(Transaction* tx, Wallet* wallet, const Category* category);
 
-    // Sửa giao dịch: hoàn tiền ví cũ, áp tiền ví mới, cập nhật thông tin
+    // Khi sửa, bỏ tác động của giao dịch cũ trước khi tính số dư mới.
     bool updateTransaction(int id, long long newAmount, const Date& newDate,
                            const std::string& newNote, int newWalletId, int newCategoryId,
                            Wallet* oldWallet, Wallet* newWallet, const Category* newCategory);
-
-    // Xóa giao dịch: đảo ngược số dư ví đúng chiều và giải phóng bộ nhớ
     bool deleteTransaction(int id, Wallet* wallet);
 
-    // Tìm kiếm giao dịch theo ID
-    Transaction* findById(int id);
-    const Transaction* findById(int id) const;
-
-    // Kiểm tra xem một ví có đang được sử dụng trong giao dịch nào không
-    bool isWalletUsed(int walletId) const;
-
-    // Kết quả chỉ mượn con trỏ từ transactions. Không delete phần tử trong outResult.
-    // Lọc rồi sắp xếp ngày mới nhất trước bằng Selection Sort.
+    // Kết quả xếp theo ngày mới nhất và chỉ mượn con trỏ từ danh sách gốc.
     void filterTransactions(LinkedList<Transaction*>& outResult,
                             const Date& fromDate, const Date& toDate,
                             int walletId, int categoryId, int type) const;
 
-    // Xóa sạch toàn bộ giao dịch và delete từng con trỏ
-    void clear();
-
-    // Truy xuất danh sách giao dịch
     LinkedList<Transaction*>& getTransactions();
     const LinkedList<Transaction*>& getTransactions() const;
 };

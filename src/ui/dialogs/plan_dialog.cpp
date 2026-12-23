@@ -1,6 +1,5 @@
 #include "plan_dialog.h"
 #include "gui_helpers.h"
-#include "utils.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -15,6 +14,24 @@ PlanDialog::PlanDialog(const BudgetPlan& initialPlan, QWidget* parent)
     resize(460, 480);
     UiHelper::setupWindowTheme(this);
     setupUi();
+}
+
+void PlanDialog::setupUi() {
+    QVBoxLayout* mainLayout = new QVBoxLayout(this);
+    mainLayout->setContentsMargins(24, 20, 24, 20);
+    mainLayout->setSpacing(16);
+
+    QLabel* lblTitle = new QLabel("Thiết lập Kế hoạch tháng này", this);
+    lblTitle->setObjectName("lblPlanDialogTitle");
+    mainLayout->addWidget(lblTitle);
+
+    setupBudgetGroup(mainLayout);
+    setupGoalGroup(mainLayout);
+    setupActionButtons(mainLayout);
+
+    connect(btnCancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(btnSave, &QPushButton::clicked, this, &PlanDialog::onSaveClicked);
+    connect(btnDelete, &QPushButton::clicked, this, &PlanDialog::onDeleteClicked);
 }
 
 void PlanDialog::setupBudgetGroup(QVBoxLayout* mainLayout) {
@@ -101,38 +118,20 @@ void PlanDialog::setupActionButtons(QVBoxLayout* mainLayout) {
     mainLayout->addLayout(footerLayout);
 }
 
-void PlanDialog::setupUi() {
-    QVBoxLayout* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(24, 20, 24, 20);
-    mainLayout->setSpacing(16);
-
-    QLabel* lblTitle = new QLabel("Thiết lập Kế hoạch tháng này", this);
-    lblTitle->setObjectName("lblPlanDialogTitle");
-    mainLayout->addWidget(lblTitle);
-
-    setupBudgetGroup(mainLayout);
-    setupGoalGroup(mainLayout);
-    setupActionButtons(mainLayout);
-
-    connect(btnCancel, &QPushButton::clicked, this, &QDialog::reject);
-    connect(btnSave, &QPushButton::clicked, this, &PlanDialog::onSaveClicked);
-    connect(btnDelete, &QPushButton::clicked, this, &PlanDialog::onDeleteClicked);
+// Ô trống, số âm hoặc chữ đều được tính là 0 đồng.
+static long long readAmount(const QLineEdit* field) {
+    bool valid = false;
+    const long long amount = field->text().trimmed().toLongLong(&valid);
+    return valid && amount >= 0 ? amount : 0;
 }
 
+// Trả kế hoạch cho trang Tổng quan sau khi người dùng bấm Lưu.
 void PlanDialog::onSaveClicked() {
-    bool ok = false;
-    long long b = edtBudget->text().trimmed().toLongLong(&ok);
-    m_plan.monthlyBudget = (ok && b >= 0) ? b : 0;
-
+    m_plan.monthlyBudget = readAmount(edtBudget);
     m_plan.goalName = edtGoalName->text().trimmed().toStdString();
-    long long cs = edtCurrentSaved->text().trimmed().toLongLong(&ok);
-    m_plan.currentSaved = (ok && cs >= 0) ? cs : 0;
-
-    long long ta = edtTargetAmount->text().trimmed().toLongLong(&ok);
-    m_plan.targetAmount = (ok && ta >= 0) ? ta : 0;
-
+    m_plan.currentSaved = readAmount(edtCurrentSaved);
+    m_plan.targetAmount = readAmount(edtTargetAmount);
     m_plan.targetDate = edtTargetDate->text().trimmed().toStdString();
-
     accept();
 }
 
@@ -142,4 +141,3 @@ void PlanDialog::onDeleteClicked() {
         accept();
     }
 }
-

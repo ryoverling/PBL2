@@ -45,6 +45,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    // Nạp danh sách tài khoản trước khi mở màn hình đăng nhập.
     MoneyManager mm;
     if (!mm.loadUsers(dataDir)) {
         UiHelper::showError(nullptr, "Không đọc được users.dat. Hãy kiểm tra thư mục dữ liệu.");
@@ -54,12 +55,16 @@ int main(int argc, char *argv[]) {
     while (true) {
         LoginWindow loginWin(mm, dataDir);
         if (loginWin.exec() != QDialog::Accepted) break;
+
+        // Chỉ nạp dữ liệu của tài khoản vừa đăng nhập.
         std::string userDir = MoneyManager::getUserDataDir(dataDir, mm.getCurrentUsername());
         if (!mm.loadAll(userDir)) {
             UiHelper::showError(nullptr, "Không thể mở dữ liệu tài khoản. Hãy kiểm tra các file ví, danh mục và giao dịch.");
             mm.logout();
             continue;
         }
+
+        // Đăng xuất thì quay lại đăng nhập. Đóng cửa sổ thì thoát.
         MainWindow mainWin(mm, userDir, dataDir);
         mainWin.show();
         app.exec();

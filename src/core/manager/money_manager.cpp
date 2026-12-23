@@ -2,44 +2,17 @@
 #include "file_storage.h"
 #include <filesystem>
 
+// Xóa dữ liệu trong bộ nhớ trước khi chuyển tài khoản.
 void MoneyManager::clearAll() {
     walletManager.clear();
     categoryManager.clear();
     transactionManager.clear();
+    currentPlan = BudgetPlan();
 }
 
+// Đọc tài khoản và dữ liệu cá nhân từ file.
 bool MoneyManager::loadUsers(const std::string& baseDataDir) {
     return userManager.loadUsers(baseDataDir + "/users.dat");
-}
-
-bool MoneyManager::saveUsers(const std::string& baseDataDir) const {
-    return userManager.saveUsers(baseDataDir + "/users.dat");
-}
-
-bool MoneyManager::login(const std::string& username, const std::string& password) {
-    bool ok = userManager.login(username, password);
-    if (ok) {
-        currentUsername = CategoryManager::normalizeName(username);
-    }
-    return ok;
-}
-
-RegisterResult MoneyManager::registerUser(const std::string& username, const std::string& password,
-                                          const std::string& name, const std::string& baseDataDir) {
-    return userManager.registerUser(username, password, name, baseDataDir + "/users.dat");
-}
-
-bool MoneyManager::changePassword(const std::string& username, const std::string& oldPassword, const std::string& newPassword) {
-    return userManager.changePassword(username, oldPassword, newPassword);
-}
-
-void MoneyManager::logout() {
-    currentUsername.clear();
-    clearAll();
-}
-
-const std::string& MoneyManager::getCurrentUsername() const {
-    return currentUsername;
 }
 
 std::string MoneyManager::getUserDataDir(const std::string& baseDataDir, const std::string& username) {
@@ -56,6 +29,10 @@ bool MoneyManager::loadAll(const std::string& userDir) {
     std::error_code error;
     std::filesystem::create_directories(userDir, error);
     if (error) return false;
+
+    // Chưa có plan.dat thì dùng kế hoạch trống.
+    FileStorage::loadPlan(userDir, currentPlan);
+
     bool hasData = false;
     for (const auto& file : {wallets, categories, transactions}) {
         if (std::filesystem::exists(file, error)) hasData = true;
@@ -71,13 +48,35 @@ bool MoneyManager::loadAll(const std::string& userDir) {
     return loaded;
 }
 
-bool MoneyManager::saveAll(const std::string& userDir) const {
-    bool w = FileStorage::saveWallets(userDir + "/wallets.dat", walletManager.getWallets());
-    bool c = FileStorage::saveCategories(userDir + "/categories.dat", categoryManager.getCategories());
-    bool t = FileStorage::saveTransactions(userDir + "/transactions.dat", transactionManager.getTransactions());
-    return w && c && t;
+// Tài khoản.
+bool MoneyManager::login(const std::string& username, const std::string& password) {
+    bool ok = userManager.login(username, password);
+    if (ok) {
+        currentUsername = CategoryManager::normalizeName(username);
+    }
+    return ok;
 }
 
+AccountResult MoneyManager::registerUser(const std::string& username, const std::string& password,
+                                          const std::string& name, const std::string& baseDataDir) {
+    return userManager.registerUser(username, password, name, baseDataDir + "/users.dat");
+}
+
+AccountResult MoneyManager::changePassword(const std::string& oldPassword, const std::string& newPassword,
+                                           const std::string& baseDataDir) {
+    return userManager.changePassword(currentUsername, oldPassword, newPassword, baseDataDir + "/users.dat");
+}
+
+void MoneyManager::logout() {
+    currentUsername.clear();
+    clearAll();
+}
+
+const std::string& MoneyManager::getCurrentUsername() const {
+    return currentUsername;
+}
+
+// Ví tiền.
 bool MoneyManager::addWallet(const std::string& name, WalletType type, long long initialBalance) {
     return walletManager.addWallet(name, type, initialBalance);
 }
@@ -91,22 +90,71 @@ bool MoneyManager::deleteWallet(int id) {
     return walletManager.deleteWallet(id, isUsed);
 }
 
-bool MoneyManager::getFilteredTransactions(LinkedList<Transaction*>& result,
-                                           const Date& from, const Date& to,
-                                           int walletId, int categoryId, int type) const {
-    if (from.isValid() && to.isValid() && to < from) {
-        result.clear();
-        return false;
+// Kiểm tra số dư trước khi người dùng xác nhận giao dịch.
+long long MoneyManager::availableBalance(const Wallet& wallet, int editingId) const {
+    long long balance = wallet.getBalance();
+    if (editingId <= 0) return balance;
+
+    // Khi sửa khoản chi cùng ví, cộng lại số tiền cũ trước khi so sánh.
+    const Transaction* oldTx = transactionManager.findById(editingId);
+    if (oldTx && oldTx->getWalletId() == wallet.getId() && oldTx->getType() == TransactionType::EXPENSE) {
+        balance += oldTx->getAmount();
     }
-    transactionManager.filterTransactions(result, from, to, walletId, categoryId, type);
-    return true;
+    return balance;
 }
 
-const WalletManager& MoneyManager::getWalletManager() const { return walletManager; }
+BalanceValidationResult MoneyManager::validateTransaction(const TransactionInput& input) const {
+    if (input.id > 0) {
+        return validateUpdateTransaction(input.id, input.amount, input.date, input.walletId);
+    }
 
-const CategoryManager& MoneyManager::getCategoryManager() const { return categoryManager; }
+    // Mô phỏng giao dịch mới trước khi tạo danh mục và trừ tiền.
+    const int id = transactionManager.getNextId();
+    const Wallet* wallet = walletManager.findById(input.walletId);
+    if (input.type == TransactionType::INCOME) {
+        Income income(id, input.amount, input.date, input.note, input.walletId, 0);
+        return transactionManager.validateAdd(&income, wallet);
+    }
+    Expense expense(id, input.amount, input.date, input.note, input.walletId, 0);
+    return transactionManager.validateAdd(&expense, wallet);
+}
 
-const TransactionManager& MoneyManager::getTransactionManager() const { return transactionManager; }
+BalanceValidationResult MoneyManager::validateUpdateTransaction(int id, long long newAmount, const Date& newDate,
+                                                                 int newWalletId) const {
+    const Transaction* oldTx = transactionManager.findById(id);
+    const Wallet* oldWallet = oldTx ? walletManager.findById(oldTx->getWalletId()) : nullptr;
+    const Wallet* newWallet = walletManager.findById(newWalletId);
+    return transactionManager.validateUpdate(id, newAmount, newDate, newWalletId, oldWallet, newWallet);
+}
+
+BalanceValidationResult MoneyManager::validateDeleteTransaction(int id) const {
+    const Transaction* tx = transactionManager.findById(id);
+    const Wallet* wallet = tx ? walletManager.findById(tx->getWalletId()) : nullptr;
+    return transactionManager.validateDelete(id, wallet);
+}
+
+// Chỉ cập nhật dữ liệu sau khi người dùng bấm Lưu.
+bool MoneyManager::applyTransaction(const TransactionInput& input) {
+    const bool isIncome = input.type == TransactionType::INCOME;
+    const CategoryType type = isIncome ? CategoryType::INCOME : CategoryType::EXPENSE;
+    if (input.id > 0) {
+        return updateTransaction(input.id, input.amount, input.date, input.note,
+                                 input.walletId, input.categoryName, type);
+    }
+
+    const int id = transactionManager.getNextId();
+    Transaction* tx;
+    if (isIncome) {
+        tx = new Income(id, input.amount, input.date, input.note, input.walletId, 0);
+    } else {
+        tx = new Expense(id, input.amount, input.date, input.note, input.walletId, 0);
+    }
+    if (addTransaction(tx, input.categoryName, type)) return true;
+
+    // Danh sách chỉ nhận quyền quản lý giao dịch khi thêm thành công.
+    delete tx;
+    return false;
+}
 
 bool MoneyManager::addTransaction(Transaction* tx, const std::string& categoryName, CategoryType categoryType) {
     if (!tx || tx->getAmount() <= 0 || !tx->getDate().isValid()) return false;
@@ -155,22 +203,16 @@ bool MoneyManager::deleteTransaction(int id) {
     return transactionManager.deleteTransaction(id, wallet);
 }
 
-BalanceValidationResult MoneyManager::validateAddTransaction(const Transaction& tx) const {
-    return transactionManager.validateAdd(&tx, walletManager.findById(tx.getWalletId()));
-}
-
-BalanceValidationResult MoneyManager::validateUpdateTransaction(int id, long long newAmount, const Date& newDate,
-                                                                 int newWalletId) const {
-    const Transaction* oldTx = transactionManager.findById(id);
-    const Wallet* oldWallet = oldTx ? walletManager.findById(oldTx->getWalletId()) : nullptr;
-    const Wallet* newWallet = walletManager.findById(newWalletId);
-    return transactionManager.validateUpdate(id, newAmount, newDate, newWalletId, oldWallet, newWallet);
-}
-
-BalanceValidationResult MoneyManager::validateDeleteTransaction(int id) const {
-    const Transaction* tx = transactionManager.findById(id);
-    const Wallet* wallet = tx ? walletManager.findById(tx->getWalletId()) : nullptr;
-    return transactionManager.validateDelete(id, wallet);
+// Lọc và tính số liệu để giao diện hiển thị.
+bool MoneyManager::getFilteredTransactions(LinkedList<Transaction*>& result,
+                                           const Date& from, const Date& to,
+                                           int walletId, int categoryId, int type) const {
+    if (from.isValid() && to.isValid() && to < from) {
+        result.clear();
+        return false;
+    }
+    transactionManager.filterTransactions(result, from, to, walletId, categoryId, type);
+    return true;
 }
 
 TransactionTotals MoneyManager::getMonthlyTotals(int month, int year) const {
@@ -187,4 +229,28 @@ void MoneyManager::getExpenseByCategory(int month, int year, LinkedList<Category
 
 DailyExpenseList MoneyManager::getExpenseByDay(int month, int year) const {
     return StatUtils::getExpenseByDay(transactionManager.getTransactions(), month, year);
+}
+
+const WalletManager& MoneyManager::getWalletManager() const { return walletManager; }
+
+const CategoryManager& MoneyManager::getCategoryManager() const { return categoryManager; }
+
+const TransactionManager& MoneyManager::getTransactionManager() const { return transactionManager; }
+
+// Ghi dữ liệu ra file.
+bool MoneyManager::saveUsers(const std::string& baseDataDir) const {
+    return userManager.saveUsers(baseDataDir + "/users.dat");
+}
+
+bool MoneyManager::saveAll(const std::string& userDir) const {
+    bool savedWallets = FileStorage::saveWallets(userDir + "/wallets.dat", walletManager.getWallets());
+    bool savedCategories = FileStorage::saveCategories(userDir + "/categories.dat", categoryManager.getCategories());
+    bool savedTransactions = FileStorage::saveTransactions(userDir + "/transactions.dat", transactionManager.getTransactions());
+    return savedWallets && savedCategories && savedTransactions;
+}
+
+bool MoneyManager::savePlan(const std::string& userDir, const BudgetPlan& plan) {
+    if (!FileStorage::savePlan(userDir, plan)) return false;
+    currentPlan = plan;
+    return true;
 }

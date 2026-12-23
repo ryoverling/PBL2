@@ -41,9 +41,27 @@ StatisticsPage::StatisticsPage(MoneyManager& mm, QWidget *parent)
 
 StatisticsPage::~StatisticsPage() { delete ui; }
 
+// Đầu vào là tháng và năm người dùng chọn.
 int StatisticsPage::selectedMonth() const { return ui->monthPicker->month(); }
 int StatisticsPage::selectedYear() const { return ui->monthPicker->year(); }
 
+void StatisticsPage::on_monthPicker_monthYearChanged(int, int) {
+    refreshData();
+}
+
+// Dùng cùng một kết quả cho biểu đồ, tổng tháng và so sánh.
+void StatisticsPage::refreshData() {
+    MonthStat stats[6];
+    moneyManager.get6MonthsStats(selectedMonth(), selectedYear(), stats);
+    ui->chartWidget->setData(stats);
+
+    const TransactionTotals& current = stats[5].totals;
+    updateCards(current);
+    updateCategories(current.expense);
+    updateComparison(current.expense, stats[4].totals.expense);
+}
+
+// Đầu ra gồm các thẻ tổng, mức tăng giảm và chi tiêu theo danh mục.
 void StatisticsPage::updateCards(const TransactionTotals& totals) {
     ui->lblTotalIncome->setText(UiHelper::formatMoneyVND(totals.income));
     ui->lblTotalExpense->setText(UiHelper::formatMoneyVND(totals.expense));
@@ -64,21 +82,6 @@ void StatisticsPage::updateCards(const TransactionTotals& totals) {
     ui->lblNetTotal->style()->polish(ui->lblNetTotal);
 }
 
-void StatisticsPage::refreshData() {
-    MonthStat stats[6];
-    moneyManager.get6MonthsStats(selectedMonth(), selectedYear(), stats);
-    ui->chartWidget->setData(stats);
-
-    const TransactionTotals& current = stats[5].totals;
-    updateCards(current);
-    updateCategories(current.expense);
-    updateComparison(current.expense, stats[4].totals.expense);
-}
-
-void StatisticsPage::on_monthPicker_monthYearChanged(int, int) {
-    refreshData();
-}
-
 void StatisticsPage::updateComparison(long long expense, long long previousExpense) {
     ExpenseComparison comparison = StatUtils::compareExpenses(expense, previousExpense);
     QString text = "Chưa có dữ liệu tháng trước";
@@ -90,34 +93,6 @@ void StatisticsPage::updateComparison(long long expense, long long previousExpen
         text = QString("%1 %2%").arg(QString::fromStdString(comparison.message), pctStr);
     }
     ui->lblComparison->setText("So với tháng trước: " + text);
-}
-
-void StatisticsPage::addCategoryRow(int index) {
-    int row = ui->tblCategories->rowCount();
-    ui->tblCategories->insertRow(row);
-
-    QString rawName = ui->donutWidget->sliceName(index);
-    QIcon icon = GuiIcons::createCategoryCircleIcon(rawName, 26);
-
-    QString displayName = rawName;
-    if (index == 0) displayName += "  👑";
-    QTableWidgetItem* nameItem = new QTableWidgetItem(icon, displayName);
-    nameItem->setToolTip(rawName);
-    ui->tblCategories->setItem(row, 0, nameItem);
-
-    long long amt = ui->donutWidget->sliceAmount(index);
-    QTableWidgetItem* amountItem = new QTableWidgetItem(UiHelper::formatMoneyVND(amt));
-    amountItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    QFont font = amountItem->font();
-    font.setBold(true);
-    amountItem->setFont(font);
-    ui->tblCategories->setItem(row, 1, amountItem);
-
-    int pct = ui->donutWidget->slicePercentage(index);
-    QTableWidgetItem* pctItem = new QTableWidgetItem(QString::number(pct) + "%");
-    pctItem->setTextAlignment(Qt::AlignCenter);
-    pctItem->setForeground(QColor("#5B6B8C"));
-    ui->tblCategories->setItem(row, 2, pctItem);
 }
 
 void StatisticsPage::updateCategories(long long expense) {
@@ -148,4 +123,32 @@ void StatisticsPage::updateCategories(long long expense) {
     ui->tblCategories->setFixedHeight(listHeight);
     int contentHeight = qMax(260, listHeight + 96);
     ui->frmDonut->setMinimumHeight(contentHeight + 80);
+}
+
+void StatisticsPage::addCategoryRow(int index) {
+    int row = ui->tblCategories->rowCount();
+    ui->tblCategories->insertRow(row);
+
+    QString rawName = ui->donutWidget->sliceName(index);
+    QIcon icon = GuiIcons::createCategoryCircleIcon(rawName, 26);
+
+    QString displayName = rawName;
+    if (index == 0) displayName += "  👑";
+    QTableWidgetItem* nameItem = new QTableWidgetItem(icon, displayName);
+    nameItem->setToolTip(rawName);
+    ui->tblCategories->setItem(row, 0, nameItem);
+
+    long long amt = ui->donutWidget->sliceAmount(index);
+    QTableWidgetItem* amountItem = new QTableWidgetItem(UiHelper::formatMoneyVND(amt));
+    amountItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    QFont font = amountItem->font();
+    font.setBold(true);
+    amountItem->setFont(font);
+    ui->tblCategories->setItem(row, 1, amountItem);
+
+    int pct = ui->donutWidget->slicePercentage(index);
+    QTableWidgetItem* pctItem = new QTableWidgetItem(QString::number(pct) + "%");
+    pctItem->setTextAlignment(Qt::AlignCenter);
+    pctItem->setForeground(QColor("#5B6B8C"));
+    ui->tblCategories->setItem(row, 2, pctItem);
 }

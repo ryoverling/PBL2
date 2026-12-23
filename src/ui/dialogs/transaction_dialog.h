@@ -1,26 +1,24 @@
 #pragma once
 
 #include <QDialog>
-#include <string>
 #include "model/category.h"
 #include "model/transaction.h"
 
 class MoneyManager;
+class Wallet;
 
 namespace Ui {
 class TransactionDialog;
 }
 
-// Hộp thoại Thêm và Sửa Giao Dịch
+// Hộp thoại nhận dữ liệu và hiển thị lỗi. Chỉ trả kết quả khi người dùng bấm Lưu.
 class TransactionDialog : public QDialog {
     Q_OBJECT
 
 public:
-    explicit TransactionDialog(MoneyManager& mm, int txId = -1, QWidget *parent = nullptr);
+    explicit TransactionDialog(const MoneyManager& mm, int txId = -1, QWidget* parent = nullptr);
     ~TransactionDialog() override;
-
-    // Áp dụng dữ liệu đã xác nhận vào MoneyManager. Trang gọi sẽ lưu tệp và làm mới.
-    bool applyChanges() const;
+    const TransactionInput& getInput() const { return input; }
 
 private slots:
     void on_cboCategory_editTextChanged(const QString &text);
@@ -30,23 +28,21 @@ private slots:
 
 private:
     Ui::TransactionDialog *ui;
-    MoneyManager& moneyManager;
-    int editingTxId;
-    std::string resolvedCategoryName;
+    const MoneyManager& moneyManager;
+    TransactionInput input;
 
-    TransactionType getType() const;
-    CategoryType getCategoryType() const;
-    long long getAmount() const;
-    Date getDate() const;
-    int getWalletId() const;
-    std::string getNote() const;
-    Transaction* createTransaction(int id) const;
-
-    void updateSegmentedStyle();
-    void onTypeChanged();
     void loadWallets();
     void loadCategories();
     void setupEditData(const Transaction* tx);
+    TransactionType getType() const;
+    CategoryType getCategoryType() const;
+    long long getAmount() const;
+    int getWalletId() const;
     const Category* findCategory(const QString& name) const;
-    bool validateInputFields(const QString& categoryName);
+    void readInput();
+    bool validateInputFields();
+
+    void onTypeChanged();
+    void updateSegmentedStyle();
+    void showBalance(const Wallet* wallet, long long balance, long long amount, bool isExpense);
 };

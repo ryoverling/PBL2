@@ -9,6 +9,17 @@ enum class TransactionType {
     EXPENSE = 2  // Khoản chi
 };
 
+// Dữ liệu người dùng nhập trước khi thêm hoặc sửa một giao dịch.
+struct TransactionInput {
+    int id = -1;  // -1 khi thêm mới
+    TransactionType type = TransactionType::EXPENSE;
+    long long amount = 0;
+    Date date;
+    int walletId = 0;
+    std::string categoryName;
+    std::string note;
+};
+
 // Lớp cơ sở trừu tượng đại diện cho một Giao dịch tài chính
 class Transaction {
 private:

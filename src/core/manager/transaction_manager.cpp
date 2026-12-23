@@ -3,18 +3,19 @@
 #include <vector>
 #include <algorithm>
 
-void TransactionManager::applyToWallet(const Transaction* tx, Wallet* wallet, bool isReverse) {
-    if (!tx || !wallet) return;
-    long long change = tx->getSignedAmount();
-    if (isReverse) change = -change;
-    if (change > 0) wallet->deposit(change);
-    else if (change < 0) wallet->withdraw(-change);
-}
-
 TransactionManager::~TransactionManager() {
     clear();
 }
 
+void TransactionManager::clear() {
+    // LinkedList chỉ giải phóng các nút, cần xóa từng giao dịch trước.
+    for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
+        delete cur->data;
+    }
+    transactions.clear();
+}
+
+// Tìm giao dịch và ví cần kiểm tra.
 int TransactionManager::getNextId() const {
     int maxId = 0;
     for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
@@ -25,6 +26,23 @@ int TransactionManager::getNextId() const {
     return maxId + 1;
 }
 
+Transaction* TransactionManager::findById(int id) {
+    auto* found = transactions.findIf([id](const Transaction* tx) { return tx && tx->getId() == id; });
+    return found ? *found : nullptr;
+}
+
+const Transaction* TransactionManager::findById(int id) const {
+    auto* found = transactions.findIf([id](const Transaction* tx) { return tx && tx->getId() == id; });
+    return found ? *found : nullptr;
+}
+
+bool TransactionManager::isWalletUsed(int walletId) const {
+    return transactions.findIf([walletId](const Transaction* tx) {
+        return tx && tx->getWalletId() == walletId;
+    }) != nullptr;
+}
+
+// Kiểm tra số dư theo thứ tự thời gian, chưa thay đổi số tiền trong ví.
 long long TransactionManager::getWalletInitialBalance(int walletId, long long currentBalance) const {
     long long sumSigned = 0;
     for (const Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
@@ -229,6 +247,15 @@ BalanceValidationResult TransactionManager::validateDelete(int id, const Wallet*
     return res;
 }
 
+// Cập nhật số dư và danh sách sau khi các kiểm tra đều đạt.
+void TransactionManager::applyToWallet(const Transaction* tx, Wallet* wallet, bool isReverse) {
+    if (!tx || !wallet) return;
+    long long change = tx->getSignedAmount();
+    if (isReverse) change = -change;
+    if (change > 0) wallet->deposit(change);
+    else if (change < 0) wallet->withdraw(-change);
+}
+
 static bool matchesCategory(const Transaction& tx, const Category& category) {
     const bool isIncome = tx.getType() == TransactionType::INCOME;
     return isIncome == (category.getType() == CategoryType::INCOME);
@@ -292,22 +319,7 @@ bool TransactionManager::deleteTransaction(int id, Wallet* wallet) {
     return true;
 }
 
-Transaction* TransactionManager::findById(int id) {
-    auto* found = transactions.findIf([id](const Transaction* tx) { return tx && tx->getId() == id; });
-    return found ? *found : nullptr;
-}
-
-const Transaction* TransactionManager::findById(int id) const {
-    auto* found = transactions.findIf([id](const Transaction* tx) { return tx && tx->getId() == id; });
-    return found ? *found : nullptr;
-}
-
-bool TransactionManager::isWalletUsed(int walletId) const {
-    return transactions.findIf([walletId](const Transaction* tx) {
-        return tx && tx->getWalletId() == walletId;
-    }) != nullptr;
-}
-
+// Đầu ra là danh sách đã lọc và sắp xếp để hiển thị.
 static bool matchesFilter(const Transaction* tx, const Date& fromDate, const Date& toDate,
                           int walletId, int categoryId, int type) {
     if (!tx) return false;
@@ -334,14 +346,6 @@ void TransactionManager::filterTransactions(LinkedList<Transaction*>& outResult,
         outResult.pushBack(tx);
     }
     outResult.selectionSort(ngayGiamDan);
-}
-
-void TransactionManager::clear() {
-    // LinkedList chỉ giải phóng các nút, cần xóa từng giao dịch trước.
-    for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
-        delete cur->data;
-    }
-    transactions.clear();
 }
 
 LinkedList<Transaction*>& TransactionManager::getTransactions() {

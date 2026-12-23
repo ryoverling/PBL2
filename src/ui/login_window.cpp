@@ -11,7 +11,7 @@ LoginWindow::LoginWindow(MoneyManager& mm, const std::string& dataDir, QWidget *
     UiHelper::setupWindowTheme(this);
     ui->lblError->clear();
 
-    // Hinh minh hoa vi tien & icons giao dien dang nhap
+    // Hình minh họa và biểu tượng trên màn hình đăng nhập.
     ui->lblWelcomeArt->setPixmap(GuiIcons::createLoginIllustration(200, 120));
     ui->edtUsername->addAction(GuiIcons::createUserIcon(QColor("#5B6B8C")), QLineEdit::LeadingPosition);
     ui->edtPassword->addAction(GuiIcons::createLockIcon(QColor("#5B6B8C")), QLineEdit::LeadingPosition);
@@ -28,6 +28,7 @@ void LoginWindow::on_chkShowPassword_toggled(bool checked) {
 }
 
 void LoginWindow::on_btnLogin_clicked() {
+    // Đầu vào là tên đăng nhập và mật khẩu.
     std::string user = ui->edtUsername->text().trimmed().toStdString();
     std::string pass = ui->edtPassword->text().toStdString();
     if (user.empty() || pass.empty()) {
@@ -38,6 +39,7 @@ void LoginWindow::on_btnLogin_clicked() {
         ui->lblError->setText("Tài khoản hoặc mật khẩu không chính xác!");
         return;
     }
+    // Báo cho main biết đăng nhập thành công để nạp dữ liệu.
     accept();
 }
 

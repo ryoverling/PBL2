@@ -3,7 +3,7 @@
 #include "gui_helpers.h"
 #include "manager/money_manager.h"
 
-WalletDialog::WalletDialog(MoneyManager& mm, int id, QWidget* parent)
+WalletDialog::WalletDialog(const MoneyManager& mm, int id, QWidget* parent)
     : QDialog(parent), ui(new Ui::WalletDialog), moneyManager(mm), walletId(id),
       walletType(WalletType::CASH), balance(0) {
     ui->setupUi(this);
@@ -40,26 +40,27 @@ void WalletDialog::setupExistingWallet() {
     ui->edtBalance->hide();
 }
 
+// Đọc thông tin ví. Chỉ kiểm tra số dư ban đầu khi thêm ví mới.
 void WalletDialog::on_btnSave_clicked() {
-    walletName = ui->edtName->text().trimmed().toStdString();
+    const QString name = ui->edtName->text().trimmed();
     walletType = static_cast<WalletType>(ui->cboType->currentData().toInt());
-    bool valid = false;
-    balance = ui->edtBalance->text().trimmed().toLongLong(&valid);
+    bool validBalance = false;
+    balance = ui->edtBalance->text().trimmed().toLongLong(&validBalance);
 
-    if (!UiHelper::isValidName(QString::fromStdString(walletName))) {
+    if (!UiHelper::isValidName(name)) {
         UiHelper::showError(this, "Tên ví không hợp lệ.");
         return;
     }
-    if (walletId == -1) {
-        if (!valid) {
-            UiHelper::showError(this, "Số dư ban đầu phải là số nguyên.");
-            return;
-        }
-        if (balance < 0) {
-            UiHelper::showError(this, "Số dư ban đầu của ví không được nhỏ hơn 0.");
-            return;
-        }
+    if (walletId == -1 && !validBalance) {
+        UiHelper::showError(this, "Số dư ban đầu phải là số nguyên.");
+        return;
     }
+    if (walletId == -1 && balance < 0) {
+        UiHelper::showError(this, "Số dư ban đầu của ví không được nhỏ hơn 0.");
+        return;
+    }
+
+    walletName = name.toStdString();
     accept();
 }
 
@@ -67,6 +68,7 @@ void WalletDialog::on_btnCancel_clicked() {
     reject();
 }
 
+// Đổi biểu tượng theo loại ví đang chọn.
 void WalletDialog::on_cboType_currentIndexChanged(int) {
     WalletType type = static_cast<WalletType>(ui->cboType->currentData().toInt());
     QString kind = "cash";

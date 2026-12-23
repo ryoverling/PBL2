@@ -11,23 +11,18 @@
 // Đọc và ghi dữ liệu văn bản .dat của ứng dụng.
 class FileStorage {
 public:
-    // Đọc / Ghi danh sách toàn bộ tài khoản người dùng (users.dat)
+    // Đầu vào từ file .dat. Mỗi hàm đọc dữ liệu vào danh sách hoặc kế hoạch.
+    // Trả về false nếu không đọc được file.
     static bool loadUsers(const std::string& path, LinkedList<User>& users);
-    static bool saveUsers(const std::string& path, const LinkedList<User>& users);
-
-    // Đọc / Ghi danh sách Ví tiền
     static bool loadWallets(const std::string& path, LinkedList<Wallet>& wallets);
-    static bool saveWallets(const std::string& path, const LinkedList<Wallet>& wallets);
-
-    // Đọc / Ghi danh sách Danh mục
     static bool loadCategories(const std::string& path, LinkedList<Category>& categories);
-    static bool saveCategories(const std::string& path, const LinkedList<Category>& categories);
-
-    // Đọc / Ghi danh sách Giao dịch (phân loại Income/Expense bằng if/else)
     static bool loadTransactions(const std::string& path, LinkedList<Transaction*>& transactions);
-    static bool saveTransactions(const std::string& path, const LinkedList<Transaction*>& transactions);
-
-    // Đọc / Ghi plan.dat trong thư mục của tài khoản.
     static bool loadPlan(const std::string& userDir, BudgetPlan& plan);
+
+    // Đầu ra là các file .dat. Trả về true khi ghi xong và thay được file cũ.
+    static bool saveUsers(const std::string& path, const LinkedList<User>& users);
+    static bool saveWallets(const std::string& path, const LinkedList<Wallet>& wallets);
+    static bool saveCategories(const std::string& path, const LinkedList<Category>& categories);
+    static bool saveTransactions(const std::string& path, const LinkedList<Transaction*>& transactions);
     static bool savePlan(const std::string& userDir, const BudgetPlan& plan);
 };

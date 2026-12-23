@@ -29,6 +29,7 @@ static bool checkRegistrationFields(Ui::RegisterDialog* ui, const std::string& u
 }
 
 void RegisterDialog::on_btnSave_clicked() {
+    // Đọc thông tin và đối chiếu hai lần nhập mật khẩu.
     std::string user = ui->edtUsername->text().trimmed().toStdString();
     std::string pass = ui->edtPassword->text().toStdString();
     std::string confirm = ui->edtConfirmPassword->text().toStdString();
@@ -36,15 +37,16 @@ void RegisterDialog::on_btnSave_clicked() {
 
     if (!checkRegistrationFields(ui, user, pass, confirm)) return;
 
-    RegisterResult result = moneyManager.registerUser(user, pass, name, dataDirectory);
-    if (result == RegisterResult::SAVE_FAILED) {
+    AccountResult result = moneyManager.registerUser(user, pass, name, dataDirectory);
+    if (result == AccountResult::SAVE_FAILED) {
         ui->lblError->setText("Không lưu được tài khoản. Vui lòng thử lại.");
         return;
     }
-    if (result == RegisterResult::INVALID_INPUT) {
+    if (result == AccountResult::INVALID_INPUT) {
         ui->lblError->setText("Tên đăng nhập đã dùng hoặc thông tin không hợp lệ.");
         return;
     }
+    // Trả tên vừa đăng ký cho cửa sổ đăng nhập.
     registeredUsername = user;
     accept();
 }

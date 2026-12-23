@@ -8,27 +8,17 @@
 #include <QPushButton>
 #include <QPainter>
 
-// Tạo ảnh đại diện hình vuông bo góc với gradient xanh nhạt
-static QPixmap createAvatarPixmap(const QString& username, int size = 54) {
-    QPixmap pix(size, size);
-    pix.fill(Qt::transparent);
-    QPainter p(&pix);
-    p.setRenderHint(QPainter::Antialiasing);
+SettingsPage::SettingsPage(MoneyManager& mm, const std::string& baseDir, MainWindow& mainWin)
+    : QWidget(&mainWin), ui(new Ui::SettingsPage), moneyManager(mm),
+      baseDataDirectory(baseDir), mainWindow(mainWin) {
+    ui->setupUi(this);
+    setupCards();
+    setupPasswordForm();
+    refreshData();
+}
 
-    QLinearGradient grad(0, 0, size, size);
-    grad.setColorAt(0, QColor("#E0EDFF"));
-    grad.setColorAt(1, QColor("#C7DEFF"));
-    p.setBrush(grad);
-    p.setPen(QPen(QColor("#B8D5FA"), 1.5));
-    // Bo góc 14px tạo hình vuông bo góc hiện đại (không tròn)
-    p.drawRoundedRect(QRectF(1, 1, size - 2, size - 2), 14, 14);
-
-    p.setPen(QColor("#1E6FFF"));
-    QFont f("Segoe UI", 18, QFont::Bold);
-    p.setFont(f);
-    QString letter = username.isEmpty() ? "?" : username.left(1).toUpper();
-    p.drawText(pix.rect(), Qt::AlignCenter, letter);
-    return pix;
+SettingsPage::~SettingsPage() {
+    delete ui;
 }
 
 // Cài đặt nút mắt xem mật khẩu cho từng ô nhập
@@ -74,24 +64,76 @@ void SettingsPage::setupPasswordForm() {
     connect(ui->edtConfirmPassword, &QLineEdit::textChanged, this, &SettingsPage::clearPasswordErrors);
 }
 
-void SettingsPage::clearPasswordErrors() {
-    if (lblPasswordError) lblPasswordError->setVisible(false);
-    ui->edtOldPassword->setStyleSheet("");
-    ui->edtNewPassword->setStyleSheet("");
-    ui->edtConfirmPassword->setStyleSheet("");
+// Kiểm tra các ô mật khẩu trước khi gửi yêu cầu cho Core.
+bool SettingsPage::validatePasswords() {
+    if (ui->edtOldPassword->text().isEmpty()) {
+        return showInputError(ui->edtOldPassword, "Vui lòng nhập mật khẩu hiện tại.");
+    }
+    const QString password = ui->edtNewPassword->text();
+    if (password.isEmpty()) {
+        return showInputError(ui->edtNewPassword, "Vui lòng nhập mật khẩu mới.");
+    }
+    if (password.size() < 4) {
+        return showInputError(ui->edtNewPassword, "Mật khẩu mới cần ít nhất 4 ký tự.");
+    }
+    if (password != ui->edtConfirmPassword->text()) {
+        return showInputError(ui->edtConfirmPassword, "Mật khẩu nhập lại không khớp.");
+    }
+    return true;
 }
 
-SettingsPage::SettingsPage(MoneyManager& mm, const std::string& baseDir, MainWindow& mainWin)
-    : QWidget(&mainWin), ui(new Ui::SettingsPage), moneyManager(mm),
-      baseDataDirectory(baseDir), mainWindow(mainWin) {
-    ui->setupUi(this);
-    setupCards();
-    setupPasswordForm();
+void SettingsPage::on_btnChangePassword_clicked() {
+    if (!validatePasswords()) return;
+    std::string oldPass = ui->edtOldPassword->text().toStdString();
+    std::string newPass = ui->edtNewPassword->text().toStdString();
+    AccountResult result = moneyManager.changePassword(oldPass, newPass, baseDataDirectory);
+    if (result == AccountResult::INVALID_INPUT) {
+        UiHelper::showError(this, "Mật khẩu cũ sai hoặc mật khẩu mới không hợp lệ.");
+        return;
+    }
+    if (result == AccountResult::SAVE_FAILED) {
+        UiHelper::showError(this, "Không lưu được mật khẩu. Vui lòng thử lại.");
+        return;
+    }
     refreshData();
+    UiHelper::showInfo(this, "Đổi mật khẩu thành công.");
 }
 
-SettingsPage::~SettingsPage() {
-    delete ui;
+void SettingsPage::on_btnLogout_clicked() {
+    QMessageBox box(QMessageBox::Question, "Xác nhận đăng xuất",
+        "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại?", QMessageBox::NoButton, this);
+    QPushButton* cancel = box.addButton("Hủy", QMessageBox::RejectRole);
+    QPushButton* logout = box.addButton("Đăng xuất", QMessageBox::AcceptRole);
+    cancel->setProperty("role", "secondary");
+    logout->setProperty("role", "primary");
+    box.setDefaultButton(cancel);
+    box.exec();
+    if (box.clickedButton() != logout) return;
+    moneyManager.logout();
+    UiHelper::balanceHidden = true;
+    mainWindow.performLogout();
+}
+
+// Hiển thị tài khoản và phản hồi trên biểu mẫu.
+static QPixmap createAvatarPixmap(const QString& username, int size = 54) {
+    QPixmap pix(size, size);
+    pix.fill(Qt::transparent);
+    QPainter p(&pix);
+    p.setRenderHint(QPainter::Antialiasing);
+
+    QLinearGradient grad(0, 0, size, size);
+    grad.setColorAt(0, QColor("#E0EDFF"));
+    grad.setColorAt(1, QColor("#C7DEFF"));
+    p.setBrush(grad);
+    p.setPen(QPen(QColor("#B8D5FA"), 1.5));
+    p.drawRoundedRect(QRectF(1, 1, size - 2, size - 2), 14, 14);
+
+    p.setPen(QColor("#1E6FFF"));
+    QFont f("Segoe UI", 18, QFont::Bold);
+    p.setFont(f);
+    QString letter = username.isEmpty() ? "?" : username.left(1).toUpper();
+    p.drawText(pix.rect(), Qt::AlignCenter, letter);
+    return pix;
 }
 
 void SettingsPage::refreshData() {
@@ -114,21 +156,11 @@ bool SettingsPage::showInputError(QLineEdit* input, const QString& message) {
     return false;
 }
 
-bool SettingsPage::validatePasswords() {
-    if (ui->edtOldPassword->text().isEmpty()) {
-        return showInputError(ui->edtOldPassword, "Vui lòng nhập mật khẩu hiện tại.");
-    }
-    const QString password = ui->edtNewPassword->text();
-    if (password.isEmpty()) {
-        return showInputError(ui->edtNewPassword, "Vui lòng nhập mật khẩu mới.");
-    }
-    if (password.size() < 4) {
-        return showInputError(ui->edtNewPassword, "Mật khẩu mới cần ít nhất 4 ký tự.");
-    }
-    if (password != ui->edtConfirmPassword->text()) {
-        return showInputError(ui->edtConfirmPassword, "Mật khẩu nhập lại không khớp.");
-    }
-    return true;
+void SettingsPage::clearPasswordErrors() {
+    if (lblPasswordError) lblPasswordError->setVisible(false);
+    ui->edtOldPassword->setStyleSheet("");
+    ui->edtNewPassword->setStyleSheet("");
+    ui->edtConfirmPassword->setStyleSheet("");
 }
 
 void SettingsPage::on_chkShowPassword_toggled(bool checked) {
@@ -136,36 +168,4 @@ void SettingsPage::on_chkShowPassword_toggled(bool checked) {
     ui->edtOldPassword->setEchoMode(mode);
     ui->edtNewPassword->setEchoMode(mode);
     ui->edtConfirmPassword->setEchoMode(mode);
-}
-
-void SettingsPage::on_btnChangePassword_clicked() {
-    if (!validatePasswords()) return;
-    std::string oldPass = ui->edtOldPassword->text().toStdString();
-    std::string newPass = ui->edtNewPassword->text().toStdString();
-    if (!moneyManager.changePassword(moneyManager.getCurrentUsername(), oldPass, newPass)) {
-        UiHelper::showError(this, "Mật khẩu cũ sai hoặc mật khẩu mới không hợp lệ.");
-        return;
-    }
-    if (!moneyManager.saveUsers(baseDataDirectory)) {
-        moneyManager.changePassword(moneyManager.getCurrentUsername(), newPass, oldPass);
-        UiHelper::showError(this, "Không lưu được mật khẩu. Vui lòng thử lại.");
-        return;
-    }
-    refreshData();
-    UiHelper::showInfo(this, "Đổi mật khẩu thành công.");
-}
-
-void SettingsPage::on_btnLogout_clicked() {
-    QMessageBox box(QMessageBox::Question, "Xác nhận đăng xuất",
-        "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại?", QMessageBox::NoButton, this);
-    QPushButton* cancel = box.addButton("Hủy", QMessageBox::RejectRole);
-    QPushButton* logout = box.addButton("Đăng xuất", QMessageBox::AcceptRole);
-    cancel->setProperty("role", "secondary");
-    logout->setProperty("role", "primary");
-    box.setDefaultButton(cancel);
-    box.exec();
-    if (box.clickedButton() != logout) return;
-    moneyManager.logout();
-    UiHelper::balanceHidden = true;
-    mainWindow.performLogout();
 }

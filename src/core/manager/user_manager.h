@@ -4,9 +4,9 @@
 #include "model/user.h"
 #include "linked_list.h"
 
-enum class RegisterResult { SUCCESS, INVALID_INPUT, SAVE_FAILED };
+enum class AccountResult { SUCCESS, INVALID_INPUT, SAVE_FAILED };
 
-// Quản lý danh sách tài khoản người dùng bằng LinkedList (UserManager)
+// Quản lý danh sách tài khoản.
 class UserManager {
 private:
     LinkedList<User> users;
@@ -14,29 +14,26 @@ private:
 public:
     UserManager() = default;
 
-    // Kiem tra ten dang nhap hop le: 1-20 ky tu, chi gom chu cai, chu so va dau gach duoi '_'
-    static bool isValidUsername(const std::string& username);
-
-    // Kiem tra mat khau hop le: toi thieu 4 ky tu, khong chua '|', '\n', '\r'
-    static bool isValidPassword(const std::string& password);
-
-    // Đọc / Ghi danh sách người dùng từ users.dat
-    // Nếu file chưa tồn tại, bắt đầu với danh sách người dùng rỗng.
+    // Bắt đầu với danh sách rỗng nếu chưa có users.dat.
     bool loadUsers(const std::string& filePath);
     bool saveUsers(const std::string& filePath) const;
 
-    // Đăng ký: tên không rỗng/không trùng, mật khẩu tối thiểu 4 ký tự
-    RegisterResult registerUser(const std::string& username, const std::string& password,
-                                const std::string& name, const std::string& filePath);
+    // Tên đăng nhập dài 1–20 ký tự, gồm chữ, số hoặc dấu gạch dưới.
+    static bool isValidUsername(const std::string& username);
 
-    // Đăng nhập: kiểm tra tài khoản và mật khẩu
-    bool login(const std::string& username, const std::string& password) const;
+    // Mật khẩu có ít nhất 4 ký tự, không chứa dấu | hoặc xuống dòng.
+    static bool isValidPassword(const std::string& password);
 
-    // Đổi mật khẩu: kiểm tra tài khoản, mật khẩu cũ đúng, mật khẩu mới >= 4 ký tự
-    bool changePassword(const std::string& username, const std::string& oldPassword, const std::string& newPassword);
-
-    // Tìm kiếm người dùng theo username
     User* findByUsername(const std::string& username);
     const User* findByUsername(const std::string& username) const;
     bool hasUser(const std::string& username) const;
+
+    // Tên đăng nhập phải hợp lệ và chưa được sử dụng.
+    AccountResult registerUser(const std::string& username, const std::string& password,
+                                const std::string& name, const std::string& filePath);
+    bool login(const std::string& username, const std::string& password) const;
+
+    // Giữ lại mật khẩu cũ nếu ghi users.dat thất bại.
+    AccountResult changePassword(const std::string& username, const std::string& oldPassword,
+                                 const std::string& newPassword, const std::string& filePath);
 };

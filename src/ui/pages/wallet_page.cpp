@@ -43,38 +43,10 @@ WalletPage::WalletPage(MoneyManager& mm, MainWindow& mainWin)
 
 WalletPage::~WalletPage() { delete ui; }
 
+// Đầu vào là ví được chọn và thông tin nhập trên hộp thoại.
 void WalletPage::onWalletCardClicked(int walletId) {
     selectedWalletId = walletId;
     updateSelection();
-}
-
-void WalletPage::updateSelection() {
-    bool found = false;
-    for (WalletCard* card : cards) {
-        bool selected = card->walletId() == selectedWalletId;
-        card->setSelected(selected);
-        found |= selected;
-    }
-    if (!found) selectedWalletId = -1;
-    ui->btnEdit->setEnabled(found);
-    ui->btnDelete->setEnabled(found);
-}
-
-void WalletPage::refreshData() {
-    populateCards();
-    updateSelection();
-}
-
-void WalletPage::resizeEvent(QResizeEvent* event) {
-    QWidget::resizeEvent(event);
-    reflowCards();
-}
-
-bool WalletPage::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == ui->scrollWallets->viewport() && event->type() == QEvent::Resize) {
-        reflowCards();
-    }
-    return QWidget::eventFilter(watched, event);
 }
 
 void WalletPage::on_btnEye_clicked() {
@@ -84,6 +56,7 @@ void WalletPage::on_btnEye_clicked() {
 
 void WalletPage::on_btnEmptyAdd_clicked() { on_btnAdd_clicked(); }
 
+// Kiểm tra kết quả xử lý trước khi lưu và báo cho người dùng.
 void WalletPage::on_btnAdd_clicked() {
     WalletDialog dialog(moneyManager, -1, this);
     if (dialog.exec() != QDialog::Accepted) return;
@@ -118,6 +91,24 @@ void WalletPage::on_btnDelete_clicked() {
     } else {
         UiHelper::showError(this, "Ví đang có giao dịch, không thể xóa.");
     }
+}
+
+// Đầu ra gồm các thẻ ví và tổng số dư.
+void WalletPage::refreshData() {
+    populateCards();
+    updateSelection();
+}
+
+void WalletPage::updateSelection() {
+    bool found = false;
+    for (WalletCard* card : cards) {
+        bool selected = card->walletId() == selectedWalletId;
+        card->setSelected(selected);
+        found |= selected;
+    }
+    if (!found) selectedWalletId = -1;
+    ui->btnEdit->setEnabled(found);
+    ui->btnDelete->setEnabled(found);
 }
 
 void WalletPage::addWalletCard(const Wallet& wallet) {
@@ -165,4 +156,16 @@ void WalletPage::reflowCards() {
         ui->walletGrid->setColumnStretch(col, 1);
     }
     reflowing = false;
+}
+
+void WalletPage::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    reflowCards();
+}
+
+bool WalletPage::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == ui->scrollWallets->viewport() && event->type() == QEvent::Resize) {
+        reflowCards();
+    }
+    return QWidget::eventFilter(watched, event);
 }

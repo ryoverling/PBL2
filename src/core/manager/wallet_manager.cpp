@@ -12,9 +12,12 @@ int WalletManager::getNextId() const {
 }
 
 bool WalletManager::hasWalletName(const std::string& name, int excludeId) const {
-    return wallets.findIf([&](const Wallet& wallet) {
-        return wallet.getId() != excludeId && equalsIgnoreCase(wallet.getName(), name);
-    }) != nullptr;
+    for (const Node<Wallet>* cur = wallets.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data.getId() != excludeId && equalsIgnoreCase(cur->data.getName(), name)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool WalletManager::addWallet(const std::string& name, WalletType type, long long initialBalance) {
@@ -41,15 +44,30 @@ bool WalletManager::updateWallet(int id, const std::string& newName, WalletType 
 
 bool WalletManager::deleteWallet(int id, bool isUsed) {
     if (isUsed) return false;
-    return wallets.removeIf([id](const Wallet& wallet) { return wallet.getId() == id; });
+    for (Node<Wallet>* cur = wallets.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data.getId() == id) {
+            return wallets.removeNode(cur);
+        }
+    }
+    return false;
 }
 
 Wallet* WalletManager::findById(int id) {
-    return wallets.findIf([id](const Wallet& item) { return item.getId() == id; });
+    for (Node<Wallet>* cur = wallets.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data.getId() == id) {
+            return &cur->data;
+        }
+    }
+    return nullptr;
 }
 
 const Wallet* WalletManager::findById(int id) const {
-    return wallets.findIf([id](const Wallet& item) { return item.getId() == id; });
+    for (const Node<Wallet>* cur = wallets.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data.getId() == id) {
+            return &cur->data;
+        }
+    }
+    return nullptr;
 }
 
 long long WalletManager::getTotalBalance() const {

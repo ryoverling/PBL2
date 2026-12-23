@@ -241,7 +241,7 @@
            </size>
           </property>
           <property name="placeholderText">
-           <string>🔍 Tìm theo ghi chú, danh mục, số tiền...</string>
+          <string>🔍 Tìm theo ghi chú...</string>
           </property>
          </widget>
         </item>

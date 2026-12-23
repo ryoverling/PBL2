@@ -103,10 +103,22 @@ void MainWindow::showTransactionsWithDate(const Date& date) {
 
 // Lưu thay đổi rồi cập nhật các trang và thông báo kết quả.
 void MainWindow::saveAndRefresh(const QString& message) {
-    bool saved = moneyManager.saveAll(userDirectory);
-    refreshAllPages();
-    if (saved) UiHelper::showInfo(this, message);
-    else UiHelper::showError(this, "Không lưu được dữ liệu.");
+    if (moneyManager.saveAll(userDirectory)) {
+        refreshAllPages();
+        UiHelper::showInfo(this, message);
+        return;
+    }
+
+    if (moneyManager.loadAll(userDirectory)) {
+        refreshAllPages();
+        UiHelper::showError(this, "Không lưu được thay đổi. Đã khôi phục dữ liệu đã lưu.");
+        return;
+    }
+
+    UiHelper::showError(this, "Không lưu và không đọc lại được dữ liệu. Hãy kiểm tra thư mục dữ liệu rồi đăng nhập lại.");
+    moneyManager.logout();
+    UiHelper::balanceHidden = true;
+    performLogout();
 }
 
 void MainWindow::refreshAllPages() {

@@ -127,8 +127,15 @@ static long long readAmount(const QLineEdit* field) {
 
 // Trả kế hoạch cho trang Tổng quan sau khi người dùng bấm Lưu.
 void PlanDialog::onSaveClicked() {
+    const std::string goalName = edtGoalName->text().trimmed().toStdString();
+    if (goalName.find_first_of("|\r\n") != std::string::npos) {
+        UiHelper::showError(this, "Tên mục tiêu không được chứa dấu | hoặc ký tự xuống dòng.");
+        edtGoalName->setFocus();
+        return;
+    }
+
     m_plan.monthlyBudget = readAmount(edtBudget);
-    m_plan.goalName = edtGoalName->text().trimmed().toStdString();
+    m_plan.goalName = goalName;
     m_plan.currentSaved = readAmount(edtCurrentSaved);
     m_plan.targetAmount = readAmount(edtTargetAmount);
     m_plan.targetDate = edtTargetDate->text().trimmed().toStdString();

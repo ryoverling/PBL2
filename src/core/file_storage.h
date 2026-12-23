@@ -17,12 +17,13 @@ public:
     static bool loadWallets(const std::string& path, LinkedList<Wallet>& wallets);
     static bool loadCategories(const std::string& path, LinkedList<Category>& categories);
     static bool loadTransactions(const std::string& path, LinkedList<Transaction*>& transactions);
+    static bool loadAccount(const std::string& userDir, LinkedList<Wallet>& wallets,
+                            LinkedList<Category>& categories, LinkedList<Transaction*>& transactions);
     static bool loadPlan(const std::string& userDir, BudgetPlan& plan);
 
     // Đầu ra là các file .dat. Trả về true khi ghi xong và thay được file cũ.
     static bool saveUsers(const std::string& path, const LinkedList<User>& users);
-    static bool saveWallets(const std::string& path, const LinkedList<Wallet>& wallets);
-    static bool saveCategories(const std::string& path, const LinkedList<Category>& categories);
-    static bool saveTransactions(const std::string& path, const LinkedList<Transaction*>& transactions);
+    static bool saveAccount(const std::string& userDir, const LinkedList<Wallet>& wallets,
+                            const LinkedList<Category>& categories, const LinkedList<Transaction*>& transactions);
     static bool savePlan(const std::string& userDir, const BudgetPlan& plan);
 };

@@ -6,17 +6,6 @@
 #include "utils.h"
 #include "manager/transaction_manager.h"
 
-#ifdef Q_OS_WIN
-#include <windows.h>
-#include <dwmapi.h>
-#ifndef DWMWA_CAPTION_COLOR
-#define DWMWA_CAPTION_COLOR 35
-#endif
-#ifndef DWMWA_TEXT_COLOR
-#define DWMWA_TEXT_COLOR 36
-#endif
-#endif
-
 namespace UiHelper {
 
 bool balanceHidden = true;
@@ -95,18 +84,7 @@ bool askConfirmation(QWidget* parent, const QString& title, const QString& messa
 }
 
 void setupWindowTheme(QWidget* widget) {
-#ifdef Q_OS_WIN
-    if (!widget) return;
-    HWND hwnd = reinterpret_cast<HWND>(widget->winId());
-    if (!hwnd) return;
-
-    const COLORREF captionColor = RGB(30, 111, 255);
-    const COLORREF textColor = RGB(255, 255, 255);
-    DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &captionColor, sizeof(captionColor));
-    DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, &textColor, sizeof(textColor));
-#else
     Q_UNUSED(widget);
-#endif
 }
 
 void showBalanceError(QWidget* parent, const BalanceValidationResult& res) {

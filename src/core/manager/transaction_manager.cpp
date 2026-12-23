@@ -27,19 +27,30 @@ int TransactionManager::getNextId() const {
 }
 
 Transaction* TransactionManager::findById(int id) {
-    auto* found = transactions.findIf([id](const Transaction* tx) { return tx && tx->getId() == id; });
-    return found ? *found : nullptr;
+    for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data && cur->data->getId() == id) {
+            return cur->data;
+        }
+    }
+    return nullptr;
 }
 
 const Transaction* TransactionManager::findById(int id) const {
-    auto* found = transactions.findIf([id](const Transaction* tx) { return tx && tx->getId() == id; });
-    return found ? *found : nullptr;
+    for (const Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data && cur->data->getId() == id) {
+            return cur->data;
+        }
+    }
+    return nullptr;
 }
 
 bool TransactionManager::isWalletUsed(int walletId) const {
-    return transactions.findIf([walletId](const Transaction* tx) {
-        return tx && tx->getWalletId() == walletId;
-    }) != nullptr;
+    for (const Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data && cur->data->getWalletId() == walletId) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Kiểm tra số dư theo thứ tự thời gian, chưa thay đổi số tiền trong ví.
@@ -94,7 +105,6 @@ BalanceValidationResult TransactionManager::validateWalletTimeline(
 
     // Chỉ sắp xếp các con trỏ tạm, giữ nguyên thứ tự và dữ liệu trong danh sách gốc.
     std::vector<const Transaction*> sorted;
-    sorted.reserve(simulatedTxList.getSize());
     for (auto* cur = simulatedTxList.getHead(); cur; cur = cur->next) {
         const Transaction* tx = cur->data;
         if (!tx) continue;
@@ -312,8 +322,15 @@ bool TransactionManager::deleteTransaction(int id, Wallet* wallet) {
 
     if (!validateDelete(id, wallet).isValid) return false;
 
-    // removeIf chỉ xóa nút. TransactionManager sở hữu đối tượng giao dịch.
-    if (!transactions.removeIf([tx](const Transaction* item) { return item == tx; })) return false;
+    // removeNode chỉ xóa nút. TransactionManager sở hữu đối tượng giao dịch.
+    Node<Transaction*>* targetNode = nullptr;
+    for (Node<Transaction*>* cur = transactions.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data == tx) {
+            targetNode = cur;
+            break;
+        }
+    }
+    if (!transactions.removeNode(targetNode)) return false;
     applyToWallet(tx, wallet, true);
     delete tx;
     return true;

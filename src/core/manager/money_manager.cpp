@@ -21,6 +21,7 @@ std::string MoneyManager::getUserDataDir(const std::string& baseDataDir, const s
 
 bool MoneyManager::loadAll(const std::string& userDir) {
     clearAll();
+    if (userDir.empty()) return false;
     const std::string wallets = userDir + "/wallets.dat";
     const std::string categories = userDir + "/categories.dat";
     const std::string transactions = userDir + "/transactions.dat";
@@ -33,6 +34,15 @@ bool MoneyManager::loadAll(const std::string& userDir) {
     // Chưa có plan.dat thì dùng kế hoạch trống.
     FileStorage::loadPlan(userDir, currentPlan);
 
+    const bool hasAccount = std::filesystem::exists(userDir + "/account.dat", error);
+    if (error) return false;
+    if (hasAccount) {
+        const bool loaded = FileStorage::loadAccount(userDir, walletManager.getWallets(),
+                 categoryManager.getCategories(), transactionManager.getTransactions());
+        if (!loaded) clearAll();
+        return loaded;
+    }
+
     bool hasData = false;
     for (const auto& file : {wallets, categories, transactions}) {
         if (std::filesystem::exists(file, error)) hasData = true;
@@ -40,7 +50,7 @@ bool MoneyManager::loadAll(const std::string& userDir) {
     }
     if (!hasData) return true;
 
-    // Ba file được lưu cùng nhau. Dừng nếu dữ liệu thiếu hoặc không đọc được.
+    // Đọc bộ ba tệp của bản cũ khi tài khoản chưa có account.dat.
     bool loaded = FileStorage::loadWallets(wallets, walletManager.getWallets())
                && FileStorage::loadCategories(categories, categoryManager.getCategories())
                && FileStorage::loadTransactions(transactions, transactionManager.getTransactions());
@@ -163,6 +173,7 @@ bool MoneyManager::addTransaction(Transaction* tx, const std::string& categoryNa
     CategoryType expectedType = tx->getType() == TransactionType::INCOME
                               ? CategoryType::INCOME : CategoryType::EXPENSE;
     if (categoryType != expectedType) return false;
+    if (!transactionManager.validateAdd(tx, wallet).isValid) return false;
 
     int catId = categoryManager.findOrCreateCategory(categoryName, categoryType);
     if (catId <= 0) return false;
@@ -186,6 +197,8 @@ bool MoneyManager::updateTransaction(int id, long long newAmount, const Date& ne
     Wallet* oldWallet = walletManager.findById(oldTx->getWalletId());
     Wallet* newWallet = walletManager.findById(newWalletId);
     if (!oldWallet || !newWallet) return false;
+    if (!transactionManager.validateUpdate(id, newAmount, newDate, newWalletId,
+                                           oldWallet, newWallet).isValid) return false;
     int newCategoryId = categoryManager.findOrCreateCategory(newCategoryName, newCatType);
     if (newCategoryId <= 0) return false;
     const Category* newCategory = categoryManager.findById(newCategoryId);
@@ -243,10 +256,8 @@ bool MoneyManager::saveUsers(const std::string& baseDataDir) const {
 }
 
 bool MoneyManager::saveAll(const std::string& userDir) const {
-    bool savedWallets = FileStorage::saveWallets(userDir + "/wallets.dat", walletManager.getWallets());
-    bool savedCategories = FileStorage::saveCategories(userDir + "/categories.dat", categoryManager.getCategories());
-    bool savedTransactions = FileStorage::saveTransactions(userDir + "/transactions.dat", transactionManager.getTransactions());
-    return savedWallets && savedCategories && savedTransactions;
+    return FileStorage::saveAccount(userDir, walletManager.getWallets(),
+                                    categoryManager.getCategories(), transactionManager.getTransactions());
 }
 
 bool MoneyManager::savePlan(const std::string& userDir, const BudgetPlan& plan) {

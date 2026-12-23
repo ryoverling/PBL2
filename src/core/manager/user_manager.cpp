@@ -43,15 +43,21 @@ bool UserManager::isValidPassword(const std::string& password) {
 }
 
 User* UserManager::findByUsername(const std::string& username) {
-    return users.findIf([&](const User& user) {
-        return equalsIgnoreCase(user.getUsername(), username);
-    });
+    for (Node<User>* cur = users.getHead(); cur != nullptr; cur = cur->next) {
+        if (equalsIgnoreCase(cur->data.getUsername(), username)) {
+            return &cur->data;
+        }
+    }
+    return nullptr;
 }
 
 const User* UserManager::findByUsername(const std::string& username) const {
-    return users.findIf([&](const User& user) {
-        return equalsIgnoreCase(user.getUsername(), username);
-    });
+    for (const Node<User>* cur = users.getHead(); cur != nullptr; cur = cur->next) {
+        if (equalsIgnoreCase(cur->data.getUsername(), username)) {
+            return &cur->data;
+        }
+    }
+    return nullptr;
 }
 
 bool UserManager::hasUser(const std::string& username) const {
@@ -64,6 +70,7 @@ AccountResult UserManager::registerUser(const std::string& username, const std::
     if (!isValidUsername(username) || !isValidPassword(password) || hasUser(username)) {
         return AccountResult::INVALID_INPUT;
     }
+    if (name.find_first_of("|\r\n") != std::string::npos) return AccountResult::INVALID_INPUT;
 
     std::string displayName = CategoryManager::normalizeName(name);
     if (displayName.empty()) displayName = username;
@@ -72,7 +79,12 @@ AccountResult UserManager::registerUser(const std::string& username, const std::
     if (saveUsers(filePath)) return AccountResult::SUCCESS;
 
     // Cho phép đăng ký lại nếu ghi file thất bại.
-    users.removeIf([&](const User& user) { return user.getUsername() == username; });
+    for (Node<User>* cur = users.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data.getUsername() == username) {
+            users.removeNode(cur);
+            break;
+        }
+    }
     return AccountResult::SAVE_FAILED;
 }
 

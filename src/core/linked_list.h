@@ -75,45 +75,21 @@ public:
         size++;
     }
 
-    template <typename Predicate>
-    bool removeIf(Predicate predicate) {
+    // Xóa một nút cụ thể khỏi danh sách và giải phóng bộ nhớ nút đó
+    bool removeNode(Node<T>* target) {
+        if (target == nullptr) return false;
         Node<T>* current = head;
         Node<T>* previous = nullptr;
 
         while (current != nullptr) {
-            if (predicate(current->data)) {
+            if (current == target) {
                 unlinkNode(current, previous);
                 return true;
             }
-
             previous = current;
             current = current->next;
         }
         return false;
-    }
-
-    template <typename Predicate>
-    T* findIf(Predicate predicate) {
-        Node<T>* current = head;
-        while (current != nullptr) {
-            if (predicate(current->data)) {
-                return &current->data;
-            }
-            current = current->next;
-        }
-        return nullptr;
-    }
-
-    template <typename Predicate>
-    const T* findIf(Predicate predicate) const {
-        Node<T>* current = head;
-        while (current != nullptr) {
-            if (predicate(current->data)) {
-                return &current->data;
-            }
-            current = current->next;
-        }
-        return nullptr;
     }
 
     void clear() {

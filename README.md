@@ -27,13 +27,13 @@ data/
 ├── .gitignore             # Giữ dữ liệu cục bộ ngoài Git
 ├── users.dat              # Danh sách tài khoản
 └── <tên đăng nhập>/
-    ├── wallets.dat        # Ví và số dư
-    ├── categories.dat     # Danh mục thu, chi
-    ├── transactions.dat   # Lịch sử giao dịch
+    ├── account.dat        # Ví, danh mục và giao dịch trong cùng một bản lưu
     └── plan.dat           # Ngân sách và mục tiêu tiết kiệm
 ```
 
-Các tệp được tạo khi lưu dữ liệu tương ứng. Để chuyển dữ liệu sang máy khác, đóng ứng dụng và sao lưu cả thư mục `data/`, gồm `users.dat` và các thư mục tài khoản. Giữ bản sao lưu riêng tư vì `users.dat` hiện lưu mật khẩu dưới dạng văn bản.
+Nếu tài khoản chưa có `account.dat`, ứng dụng đọc bộ tệp cũ `wallets.dat`, `categories.dat` và `transactions.dat`. Lần lưu thành công tiếp theo tạo `account.dat`. Từ đó ứng dụng ưu tiên đọc tệp mới. Bộ tệp cũ được giữ làm bản đối chiếu.
+
+Khi lưu ví hoặc giao dịch, chương trình ghi bản chung vào tệp tạm trước rồi mới thay `account.dat`. Nếu bước lưu lỗi, giao diện nạp lại dữ liệu đã lưu. Để chuyển dữ liệu sang máy khác, đóng ứng dụng và sao lưu cả thư mục `data/`. Giữ bản sao lưu riêng tư vì `users.dat` hiện lưu mật khẩu dưới dạng văn bản.
 
 ## Mã nguồn
 
@@ -66,6 +66,6 @@ PBL2/
 ```
 
 - `MoneyManager` điều phối tài khoản, ví, danh mục và giao dịch. `FileStorage` đọc, ghi tệp `.dat`.
-- `TransactionManager` kiểm tra số dư theo thời gian trước khi cập nhật. Khi có nhiều giao dịch cùng ngày, chương trình tính thu trước chi.
+- `TransactionManager` kiểm tra số dư theo thời gian trước khi cập nhật. `MoneyManager` gọi kiểm tra trước khi tạo danh mục trong luồng thêm và sửa. Khi có nhiều giao dịch cùng ngày, chương trình tính thu trước chi.
 - Bảng giao dịch dùng danh sách liên kết đơn và Selection Sort do nhóm tự cài đặt. Các trang dùng chung `TransactionTotals` để cộng thu, chi. Trang Thống kê tính tổng cho sáu tháng trong một lần duyệt danh sách.
 - Mở các tệp `.ui` bằng Qt Designer. `resources.qrc` đóng gói `theme.qss`. CMake tự tạo các tệp `ui_*.h` trong `build/`.

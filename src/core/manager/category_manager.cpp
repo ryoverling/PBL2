@@ -28,10 +28,13 @@ int CategoryManager::getNextId() const {
 }
 
 const Category* CategoryManager::findByName(const std::string& normalizedName, CategoryType type) const {
-    return categories.findIf([&](const Category& category) {
-        return category.getType() == type &&
-               equalsIgnoreCase(normalizeName(category.getName()), normalizedName);
-    });
+    for (const Node<Category>* cur = categories.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data.getType() == type &&
+            equalsIgnoreCase(normalizeName(cur->data.getName()), normalizedName)) {
+            return &cur->data;
+        }
+    }
+    return nullptr;
 }
 
 int CategoryManager::findOrCreateCategory(const std::string& name, CategoryType type) {
@@ -46,11 +49,21 @@ int CategoryManager::findOrCreateCategory(const std::string& name, CategoryType 
 }
 
 Category* CategoryManager::findById(int id) {
-    return categories.findIf([id](const Category& item) { return item.getId() == id; });
+    for (Node<Category>* cur = categories.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data.getId() == id) {
+            return &cur->data;
+        }
+    }
+    return nullptr;
 }
 
 const Category* CategoryManager::findById(int id) const {
-    return categories.findIf([id](const Category& item) { return item.getId() == id; });
+    for (const Node<Category>* cur = categories.getHead(); cur != nullptr; cur = cur->next) {
+        if (cur->data.getId() == id) {
+            return &cur->data;
+        }
+    }
+    return nullptr;
 }
 
 void CategoryManager::clear() {

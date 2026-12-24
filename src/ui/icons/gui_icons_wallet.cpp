@@ -142,6 +142,12 @@ QPixmap createWalletCardIcon(const QString& kind, int size) {
     if (kind == "ewallet") {
         p.drawRoundedRect(size / 2 - 7, 8, 14, size - 16, 3, 3);
         p.drawLine(size / 2 - 3, size - 11, size / 2 + 3, size - 11);
+    } else if (kind == "cash") {
+        const int center = size / 2;
+        p.drawRoundedRect(8, center - 8, size - 16, 16, 3, 3);
+        p.drawEllipse(QPoint(center, center), 4, 4);
+        p.drawLine(11, center - 4, 13, center - 4);
+        p.drawLine(size - 13, center + 4, size - 11, center + 4);
     } else {
         p.drawLine(9, size - 11, size - 9, size - 11);
         p.drawLine(10, 15, size - 10, 15);

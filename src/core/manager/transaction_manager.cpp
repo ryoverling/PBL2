@@ -388,7 +388,10 @@ static bool matchesFilter(const Transaction* tx, const Date& fromDate, const Dat
 }
 
 static bool ngayGiamDan(Transaction* a, Transaction* b) {
-    return a && b && b->getDate() < a->getDate();
+    if (!a || !b) return false;
+    // Cùng ngày thì hiển thị giao dịch có mã lớn hơn trước.
+    if (a->getDate() == b->getDate()) return a->getId() > b->getId();
+    return b->getDate() < a->getDate();
 }
 
 void TransactionManager::filterTransactions(LinkedList<Transaction*>& outResult,

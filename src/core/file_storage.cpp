@@ -1,5 +1,4 @@
 #include "file_storage.h"
-#include "model/transaction.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -15,96 +14,277 @@ static void clearOwnedTransactions(LinkedList<Transaction*>& transactions) {
     transactions.clear();
 }
 
-// Cắt khoảng trắng căn cột ở hai đầu trường dữ liệu khi đọc bảng .dat.
-static std::string trimField(const std::string& str) {
-    size_t first = 0;
-    while (first < str.size() && (str[first] == ' ' || str[first] == '\t' || str[first] == '\r')) {
-        ++first;
-    }
-    size_t last = str.size();
-    while (last > first && (str[last - 1] == ' ' || str[last - 1] == '\t' || str[last - 1] == '\r')) {
-        --last;
-    }
-    return str.substr(first, last - first);
+// File cũ có thể chứa khoảng trắng để căn cột.
+static std::string trimField(const std::string& text) {
+    const size_t first = text.find_first_not_of(" \t\r");
+    if (first == std::string::npos) return "";
+    return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
 }
 
-// Đếm số ký tự hiển thị UTF-8 để căn cột thẳng hàng cho tiếng Việt có dấu.
-static size_t utf8CharCount(const std::string& str) {
-    size_t count = 0;
-    for (unsigned char c : str) {
-        if ((c & 0xC0) != 0x80) ++count;
+// Bỏ qua dòng trống và chú thích của các bản lưu cũ.
+static bool readDataLine(std::istream& file, std::string& line) {
+    while (std::getline(file, line)) {
+        line = trimField(line);
+        if (!line.empty() && line.front() != '#') return true;
     }
-    return count;
+    return false;
 }
 
-static std::string padRight(const std::string& str, size_t width) {
-    size_t len = utf8CharCount(str);
-    if (len >= width) return str;
-    return str + std::string(width - len, ' ');
-}
-
-struct RecordFields {
-    static const int MaxFields = 8;
-    std::string values[MaxFields];
-    int count = 0;
-
-    const std::string& operator[](int index) const { return values[index]; }
-};
-
-// Tách các cột theo dấu | và cắt khoảng trắng căn lề hai bên.
-static RecordFields tachTruong(const std::string& line) {
-    RecordFields result;
+// Giữ cả trường trống ở cuối dòng, ví dụ khi giao dịch không có ghi chú.
+static std::vector<std::string> splitFields(const std::string& line) {
+    std::vector<std::string> fields;
     size_t start = 0;
-    while (result.count < RecordFields::MaxFields) {
-        size_t end = line.find('|', start);
-        if (end == std::string::npos) {
-            result.values[result.count++] = trimField(line.substr(start));
-            break;
-        }
-        result.values[result.count++] = trimField(line.substr(start, end - start));
+    while (true) {
+        const size_t end = line.find('|', start);
+        fields.push_back(trimField(line.substr(start, end - start)));
+        if (end == std::string::npos) return fields;
         start = end + 1;
     }
-    return result;
 }
 
-// Định dạng bảng mới: LOAI | ID | SO_TIEN | NGAY | VI | DANH_MUC | GHI_CHU
-static Transaction* parseTransactionTable(const RecordFields& fields) {
-    int type = std::stoi(fields[0]);
-    int id = std::stoi(fields[1]);
-    long long amount = std::stoll(fields[2]);
-    Date date = Date::fromString(fields[3]);
-    if (!date.isValid()) return nullptr;
-    int walletId = std::stoi(fields[4]);
-    int categoryId = std::stoi(fields[5]);
-    std::string note = fields[6];
-    if (type == 1) return new Income(id, amount, date, note, walletId, categoryId);
-    if (type == 2) return new Expense(id, amount, date, note, walletId, categoryId);
-    return nullptr;
+static bool atEndOfData(std::istream& file) {
+    std::string extra;
+    return !readDataLine(file, extra) && !file.bad();
 }
 
-// Tương thích bản cũ: LOAI | ID | SO_TIEN | NGAY | GHI_CHU | VI | DANH_MUC
-static Transaction* parseTransactionLegacy(const RecordFields& fields) {
-    int type = std::stoi(fields[0]);
-    int id = std::stoi(fields[1]);
-    long long amount = std::stoll(fields[2]);
-    Date date = Date::fromString(fields[3]);
-    if (!date.isValid()) return nullptr;
-    std::string note = fields[4];
-    int walletId = std::stoi(fields[5]);
-    int categoryId = std::stoi(fields[6]);
-    if (type == 1) return new Income(id, amount, date, note, walletId, categoryId);
-    if (type == 2) return new Expense(id, amount, date, note, walletId, categoryId);
-    return nullptr;
-}
+// Đọc tài khoản. File cũ không có [USERS] và [END].
+bool FileStorage::loadUsers(const std::string& path, LinkedList<User>& users) {
+    std::ifstream file(path);
+    if (!file) return false;
+    users.clear();
 
-// Chuẩn bị ghi chú trước khi ghi ra file để không làm vỡ cột.
-static std::string safeTransactionNote(const std::string& note) {
-    std::string safeNote = trimField(note);
-    for (char& c : safeNote) {
-        if (c == '|') c = '/';
-        if (c == '\n' || c == '\r') c = ' ';
+    bool needsEnd = false;
+    std::string line;
+    while (readDataLine(file, line)) {
+        if (line == "[USERS]") {
+            needsEnd = true;
+            continue;
+        }
+        if (line == "[END]") {
+            if (atEndOfData(file)) return true;
+            users.clear();
+            return false;
+        }
+        const auto fields = splitFields(line);
+        if (fields.size() < 3 || fields[0].empty() || fields[1].empty()) {
+            users.clear();
+            return false;
+        }
+        users.pushBack(User(fields[0], fields[1], fields[2]));
     }
-    return safeNote;
+    if (needsEnd || file.bad()) {
+        users.clear();
+        return false;
+    }
+    return true;
+}
+
+static bool readWallet(const std::string& line, LinkedList<Wallet>& wallets) {
+    const auto fields = splitFields(line);
+    if (fields.size() < 4 || fields[1].empty()) return false;
+    try {
+        const int id = std::stoi(fields[0]);
+        const WalletType type = walletTypeFromInt(std::stoi(fields[2]));
+        const long long balance = std::stoll(fields[3]);
+        wallets.pushBack(Wallet(id, fields[1], type, balance));
+    } catch (...) { return false; }
+    return true;
+}
+
+static bool readCategory(const std::string& line, LinkedList<Category>& categories) {
+    const auto fields = splitFields(line);
+    if (fields.size() < 3 || fields[1].empty()) return false;
+    try {
+        const int id = std::stoi(fields[0]);
+        const CategoryType type = categoryTypeFromInt(std::stoi(fields[2]));
+        categories.pushBack(Category(id, fields[1], type));
+    } catch (...) { return false; }
+    return true;
+}
+
+static bool readTransactionRow(const std::string& line, LinkedList<Transaction*>& transactions,
+                               bool legacy) {
+    const auto fields = splitFields(line);
+    if (fields.size() < 7) return false;
+
+    Transaction* tx = nullptr;
+    try {
+        const int type = std::stoi(fields[0]);
+        const int id = std::stoi(fields[1]);
+        const long long amount = std::stoll(fields[2]);
+        const Date date = Date::fromString(fields[3]);
+        if (!date.isValid()) return false;
+
+        // Bản cũ đặt ghi chú trước mã ví. Bản mới đặt ghi chú cuối dòng.
+        const int walletId = std::stoi(fields[legacy ? 5 : 4]);
+        const int categoryId = std::stoi(fields[legacy ? 6 : 5]);
+        const std::string& note = fields[legacy ? 4 : 6];
+        if (type == 1) tx = new Income(id, amount, date, note, walletId, categoryId);
+        else if (type == 2) tx = new Expense(id, amount, date, note, walletId, categoryId);
+        else return false;
+        transactions.pushBack(tx);
+    } catch (...) {
+        delete tx;
+        return false;
+    }
+    return true;
+}
+
+static bool readPlanRow(const std::string& line, BudgetPlan& plan) {
+    const auto fields = splitFields(line);
+    if (fields.size() < 5) return false;
+    try {
+        plan.monthlyBudget = std::stoll(fields[0]);
+        plan.goalName = fields[1];
+        plan.currentSaved = std::stoll(fields[2]);
+        plan.targetAmount = std::stoll(fields[3]);
+        plan.targetDate = fields[4];
+        if (plan.monthlyBudget < 0 || plan.currentSaved < 0 || plan.targetAmount < 0) return false;
+    } catch (...) {
+        return false;
+    }
+    return true;
+}
+
+// Các bản đầu lưu ví, danh mục và giao dịch trong ba file riêng.
+bool FileStorage::loadWallets(const std::string& path, LinkedList<Wallet>& wallets) {
+    std::ifstream file(path);
+    if (!file.is_open()) return false;
+    wallets.clear();
+    std::string line;
+    while (readDataLine(file, line)) {
+        if (!readWallet(line, wallets)) return false;
+    }
+    return !file.bad();
+}
+
+bool FileStorage::loadCategories(const std::string& path, LinkedList<Category>& categories) {
+    std::ifstream file(path);
+    if (!file.is_open()) return false;
+    categories.clear();
+    std::string line;
+    while (readDataLine(file, line)) {
+        if (!readCategory(line, categories)) return false;
+    }
+    return !file.bad();
+}
+
+bool FileStorage::loadTransactions(const std::string& path, LinkedList<Transaction*>& transactions) {
+    std::ifstream file(path);
+    if (!file.is_open()) return false;
+    clearOwnedTransactions(transactions);
+    std::string line;
+    while (readDataLine(file, line)) {
+        if (!readTransactionRow(line, transactions, true)) return false;
+    }
+    return !file.bad();
+}
+
+// Tương thích đọc định dạng account.dat phiên bản 1 (MoneyManager|1).
+static bool loadLegacyAccountV1(std::ifstream& file, const std::string& userDir,
+                                LinkedList<Wallet>& wallets, LinkedList<Category>& categories,
+                                LinkedList<Transaction*>& transactions, BudgetPlan& plan) {
+    FileStorage::loadPlan(userDir, plan);
+    std::string line;
+    while (readDataLine(file, line)) {
+        if (line == "end") return atEndOfData(file);
+        const size_t separator = line.find('|');
+        if (separator == std::string::npos) return false;
+        const std::string kind = trimField(line.substr(0, separator));
+        const std::string record = line.substr(separator + 1);
+
+        if (kind == "wallet") {
+            if (!readWallet(record, wallets)) return false;
+        } else if (kind == "category") {
+            if (!readCategory(record, categories)) return false;
+        } else if (kind == "transaction") {
+            if (!readTransactionRow(record, transactions, true)) return false;
+        } else {
+            return false;
+        }
+    }
+    return false;
+}
+
+bool FileStorage::loadAccount(const std::string& userDir, LinkedList<Wallet>& wallets,
+                              LinkedList<Category>& categories, LinkedList<Transaction*>& transactions,
+                              BudgetPlan& plan) {
+    wallets.clear();
+    categories.clear();
+    clearOwnedTransactions(transactions);
+    plan = BudgetPlan();
+
+    std::ifstream file(userDir + "/account.dat");
+    if (!file.is_open()) return false;
+
+    enum class Section { NONE, PLAN, WALLETS, CATEGORIES, TRANSACTIONS };
+    Section section = Section::NONE;
+
+    bool complete = false;
+    std::string line;
+    while (readDataLine(file, line)) {
+        if (section == Section::NONE && line == "MoneyManager|1") {
+            complete = loadLegacyAccountV1(file, userDir, wallets, categories, transactions, plan);
+            break;
+        }
+        if (line == "[END]") {
+            complete = atEndOfData(file);
+            break;
+        }
+        if (line == "[PLAN]")         { section = Section::PLAN; continue; }
+        if (line == "[WALLETS]")      { section = Section::WALLETS; continue; }
+        if (line == "[CATEGORIES]")   { section = Section::CATEGORIES; continue; }
+        if (line == "[TRANSACTIONS]") { section = Section::TRANSACTIONS; continue; }
+
+        bool ok = false;
+        switch (section) {
+            case Section::PLAN:         ok = readPlanRow(line, plan); break;
+            case Section::WALLETS:      ok = readWallet(line, wallets); break;
+            case Section::CATEGORIES:   ok = readCategory(line, categories); break;
+            case Section::TRANSACTIONS: ok = readTransactionRow(line, transactions, false); break;
+            case Section::NONE: break;
+        }
+        if (!ok) break;
+    }
+
+    // Nếu file bị cắt hoặc có dòng lỗi, không dùng phần dữ liệu đã đọc.
+    if (!complete) {
+        wallets.clear();
+        categories.clear();
+        clearOwnedTransactions(transactions);
+        plan = BudgetPlan();
+    }
+    return complete;
+}
+
+// Với plan.dat cũ, số tiền để trống hoặc không hợp lệ được xem là 0.
+static long long legacyAmount(const std::string& value) {
+    try {
+        return std::stoll(value);
+    } catch (...) {
+        return 0;
+    }
+}
+
+bool FileStorage::loadPlan(const std::string& userDir, BudgetPlan& plan) {
+    plan = BudgetPlan();
+    if (userDir.empty()) return false;
+    std::ifstream file(userDir + "/plan.dat");
+    if (!file) return false;
+
+    std::string line;
+    while (readDataLine(file, line)) {
+        const auto fields = splitFields(line);
+        if (fields[0] == "budget" && fields.size() >= 2) {
+            plan.monthlyBudget = legacyAmount(fields[1]);
+        } else if (fields[0] == "goal" && fields.size() >= 4) {
+            plan.goalName = fields[1];
+            plan.currentSaved = legacyAmount(fields[2]);
+            plan.targetAmount = legacyAmount(fields[3]);
+            plan.targetDate = fields.size() >= 5 ? fields[4] : "";
+        }
+    }
+    return !file.bad();
 }
 
 // Ghi ra tệp tạm trước rồi mới đổi tên thay thế tệp cũ để tránh hỏng dữ liệu.
@@ -138,294 +318,54 @@ static bool saveFileSafe(const std::string& targetPath, const std::string& conte
     return saved;
 }
 
-// Kiểm tra sau dòng [END] chỉ còn dòng trống hoặc chú thích.
-static bool hasOnlyTrailingBlankOrComments(std::ifstream& file) {
-    std::string rest;
-    while (std::getline(file, rest)) {
-        std::string trimmed = trimField(rest);
-        if (!trimmed.empty() && trimmed[0] != '#') return false;
+static bool validField(const std::string& value) {
+    return value.find_first_of("|\r\n") == std::string::npos;
+}
+
+// Chuẩn bị ghi chú trước khi ghi ra file để không làm vỡ cột.
+static std::string safeTransactionNote(const std::string& note) {
+    std::string safeNote = trimField(note);
+    for (char& c : safeNote) {
+        if (c == '|') c = '/';
+        if (c == '\n' || c == '\r') c = ' ';
     }
-    return !file.bad();
+    return safeNote;
 }
 
-// Đầu vào danh sách tài khoản (hỗ trợ cả bảng [USERS] mới và định dạng cũ).
-bool FileStorage::loadUsers(const std::string& path, LinkedList<User>& users) {
-    std::ifstream file(path);
-    if (!file.is_open()) return false;
-    users.clear();
-
-    bool expectEndMarker = false;
-    std::string rawLine;
-    while (std::getline(file, rawLine)) {
-        std::string line = trimField(rawLine);
-        if (line.empty() || line[0] == '#') continue;
-        if (line == "[USERS]") {
-            expectEndMarker = true;
-            continue;
-        }
-        if (line == "[END]") {
-            return hasOnlyTrailingBlankOrComments(file);
-        }
-        RecordFields fields = tachTruong(line);
-        if (fields.count < 3 || fields[0].empty() || fields[1].empty()) {
-            users.clear();
-            return false;
-        }
-        users.pushBack(User(fields[0], fields[1], fields[2]));
-    }
-    if (expectEndMarker) {
-        users.clear();
-        return false;
-    }
-    return !file.bad();
-}
-
-static bool readWallet(const std::string& line, LinkedList<Wallet>& wallets) {
-    const RecordFields fields = tachTruong(line);
-    if (fields.count < 4 || fields[1].empty()) return false;
-    try {
-        const int id = std::stoi(fields[0]);
-        const WalletType type = walletTypeFromInt(std::stoi(fields[2]));
-        const long long balance = std::stoll(fields[3]);
-        wallets.pushBack(Wallet(id, fields[1], type, balance));
-    } catch (...) { return false; }
-    return true;
-}
-
-static bool readCategory(const std::string& line, LinkedList<Category>& categories) {
-    const RecordFields fields = tachTruong(line);
-    if (fields.count < 3 || fields[1].empty()) return false;
-    try {
-        const int id = std::stoi(fields[0]);
-        const CategoryType type = categoryTypeFromInt(std::stoi(fields[2]));
-        categories.pushBack(Category(id, fields[1], type));
-    } catch (...) { return false; }
-    return true;
-}
-
-static bool readTransactionRow(const std::string& line, LinkedList<Transaction*>& transactions, bool isTableFormat) {
-    const RecordFields fields = tachTruong(line);
-    if (fields.count < 7) return false;
-    Transaction* tx = nullptr;
-    try {
-        tx = isTableFormat ? parseTransactionTable(fields) : parseTransactionLegacy(fields);
-        if (!tx) return false;
-        transactions.pushBack(tx);
-    } catch (...) {
-        delete tx;
-        return false;
-    }
-    return true;
-}
-
-static bool readPlanRow(const std::string& line, BudgetPlan& plan) {
-    const RecordFields fields = tachTruong(line);
-    if (fields.count < 5) return false;
-    try {
-        plan.monthlyBudget = std::stoll(fields[0]);
-        plan.goalName = fields[1];
-        plan.currentSaved = std::stoll(fields[2]);
-        plan.targetAmount = std::stoll(fields[3]);
-        plan.targetDate = fields[4];
-        if (plan.monthlyBudget < 0 || plan.currentSaved < 0 || plan.targetAmount < 0) return false;
-    } catch (...) {
-        return false;
-    }
-    return true;
-}
-
-bool FileStorage::loadWallets(const std::string& path, LinkedList<Wallet>& wallets) {
-    std::ifstream file(path);
-    if (!file.is_open()) return false;
-    wallets.clear();
-    std::string rawLine;
-    while (std::getline(file, rawLine)) {
-        std::string line = trimField(rawLine);
-        if (line.empty() || line[0] == '#') continue;
-        if (!readWallet(line, wallets)) return false;
-    }
-    return !file.bad();
-}
-
-bool FileStorage::loadCategories(const std::string& path, LinkedList<Category>& categories) {
-    std::ifstream file(path);
-    if (!file.is_open()) return false;
-    categories.clear();
-    std::string rawLine;
-    while (std::getline(file, rawLine)) {
-        std::string line = trimField(rawLine);
-        if (line.empty() || line[0] == '#') continue;
-        if (!readCategory(line, categories)) return false;
-    }
-    return !file.bad();
-}
-
-bool FileStorage::loadTransactions(const std::string& path, LinkedList<Transaction*>& transactions) {
-    std::ifstream file(path);
-    if (!file.is_open()) return false;
-    clearOwnedTransactions(transactions);
-    std::string rawLine;
-    while (std::getline(file, rawLine)) {
-        std::string line = trimField(rawLine);
-        if (line.empty() || line[0] == '#') continue;
-        if (!readTransactionRow(line, transactions, false)) return false;
-    }
-    return !file.bad();
-}
-
-// Tương thích đọc định dạng account.dat phiên bản 1 (MoneyManager|1).
-static bool loadLegacyAccountV1(std::ifstream& file, const std::string& userDir,
-                                LinkedList<Wallet>& wallets, LinkedList<Category>& categories,
-                                LinkedList<Transaction*>& transactions, BudgetPlan& plan) {
-    FileStorage::loadPlan(userDir, plan);
-    std::string rawLine;
-    while (std::getline(file, rawLine)) {
-        std::string line = trimField(rawLine);
-        if (line == "end") return hasOnlyTrailingBlankOrComments(file);
-        const size_t separator = line.find('|');
-        if (separator == std::string::npos) return false;
-        const std::string kind = trimField(line.substr(0, separator));
-        const std::string record = line.substr(separator + 1);
-
-        if (kind == "wallet") {
-            if (!readWallet(record, wallets)) return false;
-        } else if (kind == "category") {
-            if (!readCategory(record, categories)) return false;
-        } else if (kind == "transaction") {
-            if (!readTransactionRow(record, transactions, false)) return false;
-        } else {
-            return false;
-        }
-    }
-    return false;
-}
-
-bool FileStorage::loadAccount(const std::string& userDir, LinkedList<Wallet>& wallets,
-                              LinkedList<Category>& categories, LinkedList<Transaction*>& transactions,
-                              BudgetPlan& plan) {
-    wallets.clear();
-    categories.clear();
-    clearOwnedTransactions(transactions);
-    plan = BudgetPlan();
-
-    std::ifstream file(userDir + "/account.dat");
-    if (!file.is_open()) return false;
-
-    enum class Section { NONE, PLAN, WALLETS, CATEGORIES, TRANSACTIONS };
-    Section section = Section::NONE;
-
-    std::string rawLine;
-    while (std::getline(file, rawLine)) {
-        std::string line = trimField(rawLine);
-        if (line.empty() || line[0] == '#') continue;
-
-        if (section == Section::NONE && line == "MoneyManager|1") {
-            return loadLegacyAccountV1(file, userDir, wallets, categories, transactions, plan);
-        }
-        if (line == "[PLAN]")         { section = Section::PLAN; continue; }
-        if (line == "[WALLETS]")      { section = Section::WALLETS; continue; }
-        if (line == "[CATEGORIES]")   { section = Section::CATEGORIES; continue; }
-        if (line == "[TRANSACTIONS]") { section = Section::TRANSACTIONS; continue; }
-        if (line == "[END]")          { return hasOnlyTrailingBlankOrComments(file); }
-
-        bool ok = false;
-        switch (section) {
-            case Section::PLAN:         ok = readPlanRow(line, plan); break;
-            case Section::WALLETS:      ok = readWallet(line, wallets); break;
-            case Section::CATEGORIES:   ok = readCategory(line, categories); break;
-            case Section::TRANSACTIONS: ok = readTransactionRow(line, transactions, true); break;
-            default:                    ok = false; break;
-        }
-        if (!ok) {
-            wallets.clear();
-            categories.clear();
-            clearOwnedTransactions(transactions);
-            plan = BudgetPlan();
-            return false;
-        }
-    }
-    wallets.clear();
-    categories.clear();
-    clearOwnedTransactions(transactions);
-    plan = BudgetPlan();
-    return false;
-}
-
-bool FileStorage::loadPlan(const std::string& userDir, BudgetPlan& plan) {
-    plan = BudgetPlan();
-    if (userDir.empty()) return false;
-    std::ifstream file(userDir + "/plan.dat");
-    if (!file.is_open()) return false;
-
-    std::string line;
-    while (std::getline(file, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        std::stringstream ss(line);
-        std::string type;
-        if (!std::getline(ss, type, '|')) continue;
-
-        if (type == "budget") {
-            std::string amountStr;
-            if (std::getline(ss, amountStr)) {
-                try { plan.monthlyBudget = std::stoll(trimField(amountStr)); } catch (...) {}
-            }
-        } else if (type == "goal") {
-            std::string curStr, tarStr;
-            std::getline(ss, plan.goalName, '|');
-            std::getline(ss, curStr, '|');
-            std::getline(ss, tarStr, '|');
-            std::getline(ss, plan.targetDate);
-            plan.goalName = trimField(plan.goalName);
-            plan.targetDate = trimField(plan.targetDate);
-            try { plan.currentSaved = std::stoll(trimField(curStr)); } catch (...) {}
-            try { plan.targetAmount = std::stoll(trimField(tarStr)); } catch (...) {}
-        }
-    }
-    return true;
-}
-
-// Ghi danh sách tài khoản theo dạng bảng căn cột thẳng hàng.
+// Ghi mỗi bản ghi trên một dòng, các trường cách nhau bằng dấu |.
 bool FileStorage::saveUsers(const std::string& path, const LinkedList<User>& users) {
-    size_t wUser = 20;
-    size_t wPass = 16;
-    for (const Node<User>* cur = users.getHead(); cur != nullptr; cur = cur->next) {
-        const User& u = cur->data;
-        if (u.getUsername().find_first_of("|\r\n") != std::string::npos ||
-            u.getPassword().find_first_of("|\r\n") != std::string::npos ||
-            u.getName().find_first_of("|\r\n") != std::string::npos) {
-            return false;
-        }
-        wUser = std::max(wUser, utf8CharCount(u.getUsername()));
-        wPass = std::max(wPass, utf8CharCount(u.getPassword()));
+    std::ostringstream out;
+    out << "[USERS]\n";
+    for (const auto* cur = users.getHead(); cur; cur = cur->next) {
+        const User& user = cur->data;
+        if (!validField(user.getUsername()) || !validField(user.getPassword()) ||
+            !validField(user.getName())) return false;
+        out << user.getUsername() << '|' << user.getPassword() << '|' << trimField(user.getName()) << '\n';
     }
-
-    std::ostringstream ss;
-    ss << "# ===================================================================\n";
-    ss << "# MoneyManager - Danh sách tài khoản người dùng\n";
-    ss << "# ===================================================================\n\n";
-    ss << "[USERS]\n";
-    ss << "# " << padRight("TAI_KHOAN", wUser) << " | "
-       << padRight("MAT_KHAU", wPass) << " | TEN_HIEN_THI\n";
-
-    for (const Node<User>* cur = users.getHead(); cur != nullptr; cur = cur->next) {
-        const User& u = cur->data;
-        ss << "  " << padRight(u.getUsername(), wUser) << " | "
-           << padRight(u.getPassword(), wPass) << " | "
-           << trimField(u.getName()) << "\n";
-    }
-    ss << "\n[END]\n";
-    return ss.good() && saveFileSafe(path, ss.str());
+    out << "[END]\n";
+    return out.good() && saveFileSafe(path, out.str());
 }
 
-// Ghi trọn bộ Kế hoạch, Ví, Danh mục và Giao dịch (mới nhất ở trên) vào 1 bảng hệ thống.
+// Đếm số ký tự hiển thị UTF-8 để căn cột thẳng hàng cho tiếng Việt có dấu.
+static size_t utf8CharCount(const std::string& str) {
+    size_t count = 0;
+    for (unsigned char c : str) {
+        if ((c & 0xC0) != 0x80) ++count;
+    }
+    return count;
+}
+
+static std::string padRight(const std::string& str, size_t width) {
+    size_t len = utf8CharCount(str);
+    if (len >= width) return str;
+    return str + std::string(width - len, ' ');
+}
+
+// Ghi từng nhóm dữ liệu thành bảng trong account.dat.
 bool FileStorage::saveAccount(const std::string& userDir, const LinkedList<Wallet>& wallets,
                               const LinkedList<Category>& categories, const LinkedList<Transaction*>& transactions,
                               const BudgetPlan& plan) {
-    if (userDir.empty()) return false;
-    if (plan.goalName.find_first_of("|\r\n") != std::string::npos ||
-        plan.targetDate.find_first_of("|\r\n") != std::string::npos) {
-        return false;
-    }
+    if (userDir.empty() || !validField(plan.goalName) || !validField(plan.targetDate)) return false;
 
     // 1. Tính độ rộng cột cho [PLAN]
     const std::string budgetStr = std::to_string(plan.monthlyBudget);
@@ -444,7 +384,7 @@ bool FileStorage::saveAccount(const std::string& userDir, const LinkedList<Walle
     size_t wWalName = 24;
     for (const Node<Wallet>* cur = wallets.getHead(); cur != nullptr; cur = cur->next) {
         const Wallet& w = cur->data;
-        if (w.getName().find_first_of("|\r\n") != std::string::npos) return false;
+        if (!validField(w.getName())) return false;
         wWalId = std::max(wWalId, std::to_string(w.getId()).size());
         wWalName = std::max(wWalName, utf8CharCount(trimField(w.getName())));
     }
@@ -454,7 +394,7 @@ bool FileStorage::saveAccount(const std::string& userDir, const LinkedList<Walle
     size_t wCatName = 28;
     for (const Node<Category>* cur = categories.getHead(); cur != nullptr; cur = cur->next) {
         const Category& c = cur->data;
-        if (c.getName().find_first_of("|\r\n") != std::string::npos) return false;
+        if (!validField(c.getName())) return false;
         wCatId = std::max(wCatId, std::to_string(c.getId()).size());
         wCatName = std::max(wCatName, utf8CharCount(trimField(c.getName())));
     }
@@ -542,12 +482,9 @@ bool FileStorage::saveAccount(const std::string& userDir, const LinkedList<Walle
     return ss.good() && saveFileSafe(userDir + "/account.dat", ss.str());
 }
 
+// Hỗ trợ ghi plan.dat theo định dạng cũ.
 bool FileStorage::savePlan(const std::string& userDir, const BudgetPlan& plan) {
-    if (userDir.empty()) return false;
-    if (plan.goalName.find_first_of("|\r\n") != std::string::npos ||
-        plan.targetDate.find_first_of("|\r\n") != std::string::npos) {
-        return false;
-    }
+    if (userDir.empty() || !validField(plan.goalName) || !validField(plan.targetDate)) return false;
     std::ostringstream data;
     data << "budget|" << plan.monthlyBudget << "\n";
     data << "goal|" << plan.goalName << "|" << plan.currentSaved << "|"

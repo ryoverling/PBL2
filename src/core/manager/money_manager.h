@@ -85,7 +85,7 @@ public:
     const CategoryManager& getCategoryManager() const;
     const TransactionManager& getTransactionManager() const;
 
-    // Ghi ra file. Kế hoạch được lưu riêng khi người dùng xác nhận.
+    // users.dat lưu tài khoản. account.dat lưu kế hoạch, ví, danh mục và giao dịch.
     bool saveUsers(const std::string& baseDataDir) const;
     bool saveAll(const std::string& userDir) const;
     bool savePlan(const std::string& userDir, const BudgetPlan& plan);

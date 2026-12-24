@@ -24,16 +24,15 @@ Khi chạy lần đầu trên máy mới, chọn **Đăng ký**, đăng nhập r
 
 ```text
 data/
-├── .gitignore             # Giữ dữ liệu cục bộ ngoài Git
-├── users.dat              # Danh sách tài khoản
+├── .gitignore             # Bỏ qua các tệp ghi tạm (*.tmp-*)
+├── users.dat              # Bảng danh sách tài khoản căn cột ([USERS])
 └── <tên đăng nhập>/
-    ├── account.dat        # Ví, danh mục và giao dịch trong cùng một bản lưu
-    └── plan.dat           # Ngân sách và mục tiêu tiết kiệm
+    └── account.dat        # Hồ sơ tài khoản hợp nhất: [PLAN], [WALLETS], [CATEGORIES], [TRANSACTIONS]
 ```
 
-Nếu tài khoản chưa có `account.dat`, ứng dụng đọc bộ tệp cũ `wallets.dat`, `categories.dat` và `transactions.dat`. Lần lưu thành công tiếp theo tạo `account.dat`. Từ đó ứng dụng ưu tiên đọc tệp mới. Bộ tệp cũ được giữ làm bản đối chiếu.
+Nếu tài khoản chưa có `account.dat` (hoặc đang ở định dạng cũ), ứng dụng vẫn tự động đọc tương thích ngược từ `plan.dat`, `wallets.dat`, `categories.dat` và `transactions.dat`. Lần lưu thành công tiếp theo sẽ ghi hợp nhất ra bảng `account.dat` (các giao dịch mới nhất được xếp ngay ở đầu mục `[TRANSACTIONS]` để tiện đối chiếu).
 
-Khi lưu ví hoặc giao dịch, chương trình ghi bản chung vào tệp tạm trước rồi mới thay `account.dat`. Nếu bước lưu lỗi, giao diện nạp lại dữ liệu đã lưu. Để chuyển dữ liệu sang máy khác, đóng ứng dụng và sao lưu cả thư mục `data/`. Giữ bản sao lưu riêng tư vì `users.dat` hiện lưu mật khẩu dưới dạng văn bản.
+Khi lưu thay đổi, chương trình ghi toàn bộ hồ sơ vào tệp tạm trước rồi mới thay `account.dat`. Nếu bước lưu lỗi, giao diện nạp lại dữ liệu đã lưu. Để chuyển dữ liệu sang máy khác, đóng ứng dụng và sao lưu cả thư mục `data/`. Giữ bản sao lưu riêng tư vì `users.dat` hiện lưu mật khẩu dưới dạng văn bản.
 
 ## Mã nguồn
 

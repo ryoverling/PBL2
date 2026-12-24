@@ -31,17 +31,17 @@ bool MoneyManager::loadAll(const std::string& userDir) {
     std::filesystem::create_directories(userDir, error);
     if (error) return false;
 
-    // Chưa có plan.dat thì dùng kế hoạch trống.
-    FileStorage::loadPlan(userDir, currentPlan);
-
     const bool hasAccount = std::filesystem::exists(userDir + "/account.dat", error);
     if (error) return false;
     if (hasAccount) {
         const bool loaded = FileStorage::loadAccount(userDir, walletManager.getWallets(),
-                 categoryManager.getCategories(), transactionManager.getTransactions());
+                 categoryManager.getCategories(), transactionManager.getTransactions(), currentPlan);
         if (!loaded) clearAll();
         return loaded;
     }
+
+    // Chưa có account.dat thì đọc kế hoạch và bộ ba tệp của phiên bản cũ.
+    FileStorage::loadPlan(userDir, currentPlan);
 
     bool hasData = false;
     for (const auto& file : {wallets, categories, transactions}) {
@@ -257,11 +257,22 @@ bool MoneyManager::saveUsers(const std::string& baseDataDir) const {
 
 bool MoneyManager::saveAll(const std::string& userDir) const {
     return FileStorage::saveAccount(userDir, walletManager.getWallets(),
-                                    categoryManager.getCategories(), transactionManager.getTransactions());
+                                    categoryManager.getCategories(), transactionManager.getTransactions(),
+                                    currentPlan);
 }
 
 bool MoneyManager::savePlan(const std::string& userDir, const BudgetPlan& plan) {
-    if (!FileStorage::savePlan(userDir, plan)) return false;
+    if (plan.goalName.find_first_of("|\r\n") != std::string::npos ||
+        plan.targetDate.find_first_of("|\r\n") != std::string::npos) {
+        return false;
+    }
+    BudgetPlan previousPlan = currentPlan;
     currentPlan = plan;
-    return true;
+    if (saveAll(userDir)) {
+        std::error_code error;
+        std::filesystem::remove(userDir + "/plan.dat", error);
+        return true;
+    }
+    currentPlan = previousPlan;
+    return false;
 }

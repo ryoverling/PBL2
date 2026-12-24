@@ -1,3 +1,2 @@
-# Runtime data stays on the local machine.
-*
-!.gitignore
+# Chỉ bỏ qua các thư mục ghi tạm khi đang lưu file
+*.tmp-*

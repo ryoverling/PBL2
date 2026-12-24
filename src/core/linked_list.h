@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <utility>
 
+//Cấu trúc Node
 template <typename T>
 struct Node {
     T data;
@@ -11,6 +12,7 @@ struct Node {
     explicit Node(const T& data) : data(data), next(nullptr) {}
 };
 
+//Thêm phần tử vào cuối
 template <typename T>
 class LinkedList {
 private:
@@ -18,6 +20,7 @@ private:
     Node<T>* tail;
     size_t size;
 
+    //Xóa 1 Node
     void unlinkNode(Node<T>* current, Node<T>* previous) {
         if (previous == nullptr) head = current->next;
         else previous->next = current->next;
@@ -48,7 +51,7 @@ public:
         return head;
     }
 
-    // Sắp xếp chọn (Selection Sort): đổi chỗ data giữa 2 node, không đổi con trỏ node
+    // Sắp xếp chọn: đổi chỗ data giữa 2 node, không đổi con trỏ node
     template <typename Compare>
     void selectionSort(Compare comesBefore) {
         for (Node<T>* i = head; i != nullptr; i = i->next) {
@@ -92,6 +95,7 @@ public:
         return false;
     }
 
+    //Giải phong bộ nhớ
     void clear() {
         Node<T>* current = head;
         while (current != nullptr) {

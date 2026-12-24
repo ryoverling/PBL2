@@ -34,6 +34,10 @@ bool UserManager::isValidUsername(const std::string& username) {
 
 bool UserManager::isValidPassword(const std::string& password) {
     if (password.length() < 4) return false;
+    if (password.front() == ' ' || password.front() == '\t' ||
+        password.back() == ' ' || password.back() == '\t') {
+        return false;
+    }
     for (char c : password) {
         if (c == '|' || c == '\n' || c == '\r') {
             return false;

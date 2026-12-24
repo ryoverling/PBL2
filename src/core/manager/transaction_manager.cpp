@@ -85,6 +85,7 @@ static void setTimelineError(BalanceValidationResult& res) {
                        formatMoney(res.shortfall) + " đ vào ngày " + res.violationDate.toString() + ".";
 }
 
+//Kiểm tra dòng thời gian của số dư
 BalanceValidationResult TransactionManager::validateWalletTimeline(
     int walletId,
     long long initialBalance,
@@ -115,11 +116,48 @@ BalanceValidationResult TransactionManager::validateWalletTimeline(
     if (!removed && added && added->getWalletId() == walletId) sorted.push_back(added);
     std::sort(sorted.begin(), sorted.end(), compareTxChronological);
 
+    // Dữ liệu cũ có thể đã âm ở một ngày trong quá khứ. Ghi lại số dư theo ngày
+    // để chỉ từ chối thao tác làm tình trạng đó xấu thêm.
+    struct DayBalance {
+        Date date;
+        long long ending;
+        long long minimum;
+    };
+    std::vector<DayBalance> oldDays;
+    if (removed || added) {
+        std::vector<const Transaction*> oldTransactions;
+        for (auto* cur = simulatedTxList.getHead(); cur; cur = cur->next) {
+            if (cur->data && cur->data->getWalletId() == walletId) oldTransactions.push_back(cur->data);
+        }
+        std::sort(oldTransactions.begin(), oldTransactions.end(), compareTxChronological);
+        long long oldBalance = initialBalance;
+        for (const Transaction* tx : oldTransactions) {
+            if (oldDays.empty() || oldDays.back().date != tx->getDate()) {
+                oldDays.push_back({tx->getDate(), oldBalance, oldBalance});
+            }
+            oldBalance += tx->getSignedAmount();
+            oldDays.back().ending = oldBalance;
+            oldDays.back().minimum = std::min(oldDays.back().minimum, oldBalance);
+        }
+    }
+
     long long balance = initialBalance;
+    size_t oldDayIndex = 0;
+    long long oldEnding = initialBalance;
     for (const Transaction* tx : sorted) {
         const long long before = balance;
         balance += tx->getSignedAmount();
-        if (balance < 0) {
+        long long oldMinimum = oldEnding;
+        if (removed || added) {
+            while (oldDayIndex < oldDays.size() && oldDays[oldDayIndex].date < tx->getDate()) {
+                oldEnding = oldDays[oldDayIndex].ending;
+                ++oldDayIndex;
+            }
+            oldMinimum = oldEnding;
+            if (oldDayIndex < oldDays.size() && oldDays[oldDayIndex].date == tx->getDate())
+                oldMinimum = oldDays[oldDayIndex].minimum;
+        }
+        if (balance < 0 && (!(removed || added) || balance < oldMinimum)) {
             res.violationDate = tx->getDate();
             res.shortfall = -balance;
             res.requiredAmount = tx->getAmount();

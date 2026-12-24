@@ -1,0 +1,10 @@
+# ===================================================================
+# MoneyManager - Danh sách tài khoản người dùng
+# ===================================================================
+
+[USERS]
+# TAI_KHOAN            | MAT_KHAU         | TEN_HIEN_THI
+  admin                | 123456           | Quản trị viên
+  thang                | 552007           | phan van thang
+
+[END]

@@ -9,7 +9,7 @@
 
 [WALLETS]
 # ID   | TEN_VI                   | LOAI | SO_DU
-  1    | Tiền mặt                 | 2    | 96385000
+  1    | Tiền mặt                 | 1    | 96385000
   2    | Techcombank              | 2    | 100800000
   3    | Ví MoMo                  | 3    | 98020000
 

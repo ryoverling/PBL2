@@ -22,38 +22,18 @@ std::string MoneyManager::getUserDataDir(const std::string& baseDataDir, const s
 bool MoneyManager::loadAll(const std::string& userDir) {
     clearAll();
     if (userDir.empty()) return false;
-    const std::string wallets = userDir + "/wallets.dat";
-    const std::string categories = userDir + "/categories.dat";
-    const std::string transactions = userDir + "/transactions.dat";
 
-    // Tài khoản mới có thể chưa tạo ví, hoặc chỉ có kế hoạch.
+    // Tài khoản mới chưa có hồ sơ thì bắt đầu với dữ liệu trống.
     std::error_code error;
     std::filesystem::create_directories(userDir, error);
     if (error) return false;
 
     const bool hasAccount = std::filesystem::exists(userDir + "/account.dat", error);
     if (error) return false;
-    if (hasAccount) {
-        const bool loaded = FileStorage::loadAccount(userDir, walletManager.getWallets(),
-                 categoryManager.getCategories(), transactionManager.getTransactions(), currentPlan);
-        if (!loaded) clearAll();
-        return loaded;
-    }
+    if (!hasAccount) return true;
 
-    // Chưa có account.dat thì đọc kế hoạch và bộ ba tệp của phiên bản cũ.
-    FileStorage::loadPlan(userDir, currentPlan);
-
-    bool hasData = false;
-    for (const auto& file : {wallets, categories, transactions}) {
-        if (std::filesystem::exists(file, error)) hasData = true;
-        if (error) return false;
-    }
-    if (!hasData) return true;
-
-    // Đọc bộ ba tệp của bản cũ khi tài khoản chưa có account.dat.
-    bool loaded = FileStorage::loadWallets(wallets, walletManager.getWallets())
-               && FileStorage::loadCategories(categories, categoryManager.getCategories())
-               && FileStorage::loadTransactions(transactions, transactionManager.getTransactions());
+    bool loaded = FileStorage::loadAccount(userDir, walletManager.getWallets(),
+                   categoryManager.getCategories(), transactionManager.getTransactions(), currentPlan);
     if (!loaded) clearAll();
     return loaded;
 }
@@ -268,11 +248,7 @@ bool MoneyManager::savePlan(const std::string& userDir, const BudgetPlan& plan) 
     }
     BudgetPlan previousPlan = currentPlan;
     currentPlan = plan;
-    if (saveAll(userDir)) {
-        std::error_code error;
-        std::filesystem::remove(userDir + "/plan.dat", error);
-        return true;
-    }
+    if (saveAll(userDir)) return true;
     currentPlan = previousPlan;
     return false;
 }

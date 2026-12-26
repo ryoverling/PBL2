@@ -11,7 +11,7 @@
 # ID   | TEN_VI                   | LOAI | SO_DU
   1    | Tiền mặt                 | 1    | 96385000
   2    | Techcombank              | 2    | 100800000
-  3    | Ví MoMo                  | 3    | 98020000
+  3    | Ví MoMo                  | 3    | 97520000
 
 [CATEGORIES]
 # ID   | TEN_DANH_MUC                 | LOAI
@@ -30,7 +30,6 @@
 
 [TRANSACTIONS]
 # LOAI | ID   | SO_TIEN        | NGAY       | VI   | DANH_MUC | GHI_CHU
-  1    | 47   | 500000         | 2026-12-23 | 3    | 3        | Thưởng học tập
   2    | 46   | 200000         | 2026-12-22 | 1    | 7        | In tài liệu
   2    | 44   | 160000         | 2026-12-18 | 1    | 6        | Đổ xăng
   2    | 43   | 750000         | 2026-12-16 | 2    | 8        | Đồ dùng học tập

@@ -59,7 +59,7 @@ int main(int argc, char *argv[]) {
         // Chỉ nạp dữ liệu của tài khoản vừa đăng nhập.
         std::string userDir = MoneyManager::getUserDataDir(dataDir, mm.getCurrentUsername());
         if (!mm.loadAll(userDir)) {
-            UiHelper::showError(nullptr, "Không thể mở dữ liệu tài khoản. Hãy kiểm tra account.dat hoặc bộ tệp dữ liệu cũ.");
+            UiHelper::showError(nullptr, "Không thể mở dữ liệu tài khoản. Hãy kiểm tra account.dat.");
             mm.logout();
             continue;
         }

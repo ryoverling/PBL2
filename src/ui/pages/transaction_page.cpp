@@ -5,6 +5,7 @@
 #include "main_window.h"
 #include "dialogs/transaction_dialog.h"
 #include "manager/money_manager.h"
+
 #include <QHeaderView>
 #include <QStyledItemDelegate>
 #include <QPainter>

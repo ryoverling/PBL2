@@ -4,6 +4,7 @@
 #include "gui_helpers.h"
 #include "icons/gui_icons.h"
 #include "manager/money_manager.h"
+
 #include <QMessageBox>
 #include <QPushButton>
 #include <QPainter>

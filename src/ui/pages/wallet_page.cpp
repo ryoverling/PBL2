@@ -6,6 +6,7 @@
 #include "widgets/wallet_card.h"
 #include "dialogs/wallet_dialog.h"
 #include "manager/money_manager.h"
+
 #include <QResizeEvent>
 #include <QEvent>
 

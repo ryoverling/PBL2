@@ -2,6 +2,7 @@
 #include "ui_register_dialog.h"
 #include "gui_helpers.h"
 #include "manager/money_manager.h"
+
 #include <filesystem>
 
 RegisterDialog::RegisterDialog(MoneyManager& mm, const std::string& dataDir, QWidget *parent)

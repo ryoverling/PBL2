@@ -8,6 +8,7 @@
 #include "pages/wallet_page.h"
 #include "pages/statistics_page.h"
 #include "pages/settings_page.h"
+
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDate>

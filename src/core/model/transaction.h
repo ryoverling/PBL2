@@ -51,7 +51,7 @@ public:
     void setWalletId(int newWalletId);
     void setCategoryId(int newCategoryId);
 
-    // Phương thức thuần ảo xác định loại giao dịch
+// Phương thức thuần ảo xác định loại giao dịch
     virtual TransactionType getType() const = 0;
 
     // Phương thức thuần ảo trả về số tiền có dấu (+amount cho Thu, -amount cho Chi)

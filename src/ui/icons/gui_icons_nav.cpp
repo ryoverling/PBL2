@@ -1,4 +1,5 @@
 #include "gui_icons.h"
+
 #include <QPainter>
 
 namespace GuiIcons {

@@ -1,10 +1,11 @@
 #include "gui_helpers.h"
+#include "utils.h"
+#include "manager/transaction_manager.h"
+
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QGraphicsDropShadowEffect>
-#include "utils.h"
-#include "manager/transaction_manager.h"
 
 namespace UiHelper {
 

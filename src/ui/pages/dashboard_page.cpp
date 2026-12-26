@@ -7,6 +7,7 @@
 #include "dialogs/day_detail_dialog.h"
 #include "dialogs/plan_dialog.h"
 #include "manager/money_manager.h"
+
 #include <QStyle>
 
 DashboardPage::DashboardPage(MoneyManager& mm, const std::string& dataDir, MainWindow& mainWin)

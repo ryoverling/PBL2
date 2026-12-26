@@ -3,6 +3,7 @@
 #include "gui_helpers.h"
 #include "icons/gui_icons.h"
 #include "manager/money_manager.h"
+
 #include <QCompleter>
 #include <QButtonGroup>
 #include <QLayout>

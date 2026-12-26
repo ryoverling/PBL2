@@ -1,5 +1,6 @@
 #include "plan_dialog.h"
 #include "gui_helpers.h"
+
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>

@@ -4,6 +4,7 @@
 #include "icons/gui_icons.h"
 #include "main_window.h"
 #include "manager/money_manager.h"
+
 #include <QHeaderView>
 #include <QLabel>
 #include <QHBoxLayout>
